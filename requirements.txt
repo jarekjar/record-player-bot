@@ -1,3 +1,9 @@
-discord.py[voice]>=2.3.0
+discord.py[voice]>=2.7.1
 python-dotenv>=1.0.0
 requests>=2.31.0
+numpy>=2.0
+scipy>=1.14
+sounddevice>=0.5.1
+pywebview>=6.0
+keyring>=25.0
+shazamio>=0.9

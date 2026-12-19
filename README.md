@@ -1,69 +1,49 @@
-# Discord Record Player Bot (Python)
+# Record Player
 
-Stream audio from your PC's line-in/record player to Discord voice channels. Choose your audio input device at startup, then use `!spin` to start streaming and `!nospin` to stop.
+A Windows app that streams your turntable to a Discord voice channel. By Jared Nimbus.
 
-## Features
+- **Find a record.** Search artists and albums, pick the right one from the covers, and put it on. Every record you play is saved in My records.
+- **Go live.** Pick a server and voice channel, and optionally a text channel to post records in.
+- **Song recognition.** Shazam names the current song, highlights it in the tracklist, and sets it as the bot's status. When a different record starts playing, the app finds it and changes the cover.
+- **Sound.** Choose the input, set the gain, filter out rumble, and shape a 10-band EQ over a live spectrum. VU meters show the level, and a limiter stops clipping.
+- **Live listen.** Hear exactly what Discord hears on any output on your PC.
 
-- **Audio device selection** — Pick your record player/line-in device at startup (Windows dshow via ffmpeg)
-- **!spin** — Join your voice channel and stream audio from the selected device
-- **!spin Artist - Album** — Same as above, plus fetches album artwork from the iTunes API and displays it
-- **!nospin** — Stop streaming and leave the voice channel
-- **!spin test** — Play a test URL to verify the bot works (no line-in needed)
+## Build and run
 
-## Requirements
+You need Python 3.12 or newer and Node 20.19 or newer.
 
-- **Python 3.10+**
-- **ffmpeg** — Must be installed and in your PATH ([download](https://ffmpeg.org/download.html))
-- **Discord Bot Token** — Create a bot at [Discord Developer Portal](https://discord.com/developers/applications)
-
-## Setup
-
-1. **Create a virtual environment** (recommended):
-
-   ```bash
-   cd record-player-python
-   python -m venv venv
-   venv\Scripts\activate   # Windows
-   # or: source venv/bin/activate  # macOS/Linux
-   ```
-
-2. **Install dependencies**:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Configure the bot**:
-
-   - Copy `.env.example` to `.env`
-   - Add your Discord bot token to `.env`:
-     ```
-     DISCORD_TOKEN=your_bot_token_here
-     ```
-
-4. **Enable Discord intents** (in Developer Portal → Bot):
-
-   - Message Content Intent
-   - Server Members Intent (if needed)
-
-## Run
-
-```bash
-python bot.py
+```powershell
+.\build.ps1
+& ".\dist\Record Player\Record Player.exe"
 ```
 
-On startup, you'll be prompted to select an audio device. Choose the one connected to your record player (e.g. Line In, USB audio interface).
+The app uses `DISCORD_TOKEN` from a `.env` file in this folder. You can also paste a token into the app's settings, which keeps it in Windows Credential Manager.
 
-## Commands
+In the [Discord Developer Portal](https://discord.com/developers/applications), turn on **Message Content Intent** for the bot if you want the chat commands. The rest of the app works without it.
 
-| Command | Description |
-|---------|-------------|
-| `!spin` | Start streaming from your record player |
-| `!spin Pink Floyd - Dark Side of the Moon` | Stream + show album artwork from iTunes |
-| `!spin test` | Play a test MP3 from URL (no line-in) |
-| `!nospin` | Stop streaming and leave the voice channel |
+## Chat commands
 
-## Windows Notes
+| Command | What it does |
+| --- | --- |
+| `!spin` | Join your voice channel and stream |
+| `!spin Pink Floyd` | Stream, and pick the record from a list of results |
+| `!nospin` | Stop and leave |
 
-- Uses **DirectShow (dshow)** for audio capture — ensure your line-in is set as the default recording device or select it when prompted
-- Check **Sound Settings → Recording** and ensure your Line In isn't muted and has adequate levels
+## Development
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+npm --prefix ui ci
+npm --prefix ui run dev              # leave running
+.venv\Scripts\python app.py --dev    # in a second terminal
+.venv\Scripts\python -m unittest discover tests
+```
+
+| Path | Contents |
+| --- | --- |
+| `recordplayer/` | Audio engine, Discord bot, catalog (Deezer), song recognition (Shazam), storage |
+| `ui/` | React interface, shown in a WebView2 window |
+| `bot.py` | The original console bot. Needs ffmpeg |
+
+Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.

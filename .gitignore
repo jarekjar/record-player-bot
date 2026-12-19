@@ -8,3 +8,7 @@ venv/
 .venv/
 *.egg-info/
 .eggs/
+node_modules/
+dist/
+build/
+*.spec

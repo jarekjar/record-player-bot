@@ -1,6 +1,9 @@
 import unittest
 
+import numpy as np
+
 from recordplayer.catalog import find_track
+from recordplayer.song_id import has_music
 
 
 class FindTrackTest(unittest.TestCase):
@@ -17,6 +20,15 @@ class FindTrackTest(unittest.TestCase):
         ):
             with self.subTest(heard=heard):
                 self.assertEqual(find_track(heard, tracks), expected)
+
+
+class HasMusicTest(unittest.TestCase):
+    def test_hum_is_not_music(self):
+        t = np.arange(48000 * 4) / 48000
+        noise = np.random.default_rng(1).normal(0, 1e-4, len(t))
+        hum = 0.03 * np.sin(2 * np.pi * 60 * t) + 0.0003 * np.sin(2 * np.pi * 420 * t) + noise
+        self.assertFalse(has_music(hum))
+        self.assertTrue(has_music(hum + 0.01 * np.sin(2 * np.pi * 880 * t)))
 
 
 if __name__ == "__main__":

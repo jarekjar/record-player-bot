@@ -299,6 +299,12 @@ function Settings({ state, act, close }: { state: State; act: Act; close: () => 
           </>
         )}
       </div>
+      <h2>Camera</h2>
+      <p>Discord mirrors your own preview. Everyone else sees it the right way round, so only flip it if they say it's backwards.</p>
+      <div className="options">
+        <Toggle label="Flip the picture" on={state.flipCamera}
+          onChange={(flipCamera) => act(() => api.set_options({ flipCamera }))} />
+      </div>
       <button className="quiet" onClick={() => dialog.current?.close()}>Done</button>
     </dialog>
   );

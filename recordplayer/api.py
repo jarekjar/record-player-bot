@@ -27,6 +27,7 @@ class Api:
         self._now = None
         self._window = None  # set by app.py
         self._camera = WindowCamera()
+        self._camera.flip = s.get("flipCamera", False)
         self._pool = ThreadPoolExecutor(4)
 
         e.input, e.output = s.get("input"), s.get("output")
@@ -104,7 +105,7 @@ class Api:
             "bot": self._bot.state(),
             "now": self._now, "song": self._song_state(), "songId": self._song.enabled,
             "autoRecord": s.get("autoRecord", True), "postSongs": self._bot.post_songs,
-            "camera": self._camera.on,
+            "camera": self._camera.on, "flipCamera": self._camera.flip,
             "guildId": s.get("guildId"), "voiceId": s.get("voiceId"),
             "announceId": self._bot.announce_id,
         }
@@ -122,6 +123,8 @@ class Api:
                 self._song.reset()
             elif key == "postSongs":
                 self._bot.post_songs = on
+            elif key == "flipCamera":
+                self._camera.flip = on
             elif key != "autoRecord":
                 raise ValueError(f"Unknown option {key}")
             self._settings.update(**{key: on})

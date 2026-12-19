@@ -27,11 +27,13 @@ def client_area(hwnd, width, height):
     return x, y, min(width, x + round(inner.right * scale)), min(height, y + round(inner.bottom * scale))
 
 
-def fit(page, canvas):
+def fit(page, canvas, flip=False):
     """Scale the page into the 16:9 picture and fill the rest with its edge colour."""
     import cv2
 
     page = cv2.cvtColor(page, cv2.COLOR_BGRA2BGR)
+    if flip:
+        page = cv2.flip(page, 1)
     h, w = page.shape[:2]
     scale = min(WIDTH / w, HEIGHT / h)
     w, h = round(w * scale), round(h * scale)
@@ -43,6 +45,7 @@ def fit(page, canvas):
 class WindowCamera:
     def __init__(self):
         self.on = False
+        self.flip = False
         self.error = None
         self._stop = threading.Event()
         self._thread = None
@@ -87,7 +90,7 @@ class WindowCamera:
                 while not self._stop.is_set():
                     page = self._page
                     if page is not None and page is not drawn:
-                        fit(page, canvas)
+                        fit(page, canvas, self.flip)
                         drawn = page
                     camera.send(canvas)
                     camera.sleep_until_next_frame()

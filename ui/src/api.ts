@@ -44,6 +44,7 @@ export type State = {
   now: AlbumDetail | null;
   song: Song | null;
   camera: boolean;
+  flipCamera: boolean;
   songId: boolean;
   autoRecord: boolean;
   postSongs: boolean;
@@ -72,7 +73,7 @@ type Bridge = {
   put_on(id: string): Promise<State>;
   put_on_manual(text: string): Promise<State>;
   take_off(): Promise<State>;
-  set_options(options: Partial<Pick<State, "songId" | "autoRecord" | "postSongs">>): Promise<State>;
+  set_options(options: Partial<Pick<State, "songId" | "autoRecord" | "postSongs" | "flipCamera">>): Promise<State>;
   save_token(token: string): Promise<State>;
   reconnect(): Promise<State>;
   set_channels(guild: string | null, voice: string | null, announce: string | null): Promise<State>;

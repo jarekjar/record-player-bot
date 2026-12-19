@@ -8,6 +8,7 @@ import time
 import wave
 
 import numpy as np
+from scipy.signal import butter, sosfilt
 
 from .catalog import belongs
 from .dsp import RATE
@@ -15,7 +16,14 @@ from .dsp import RATE
 log = logging.getLogger(__name__)
 SECONDS = 12
 EVERY = 20
-QUIET = 10 ** (-50 / 20)
+QUIET = 10 ** (-58 / 20)
+_MUSIC_BAND = butter(4, [300, 5000], "bandpass", fs=RATE, output="sos")
+
+
+def has_music(x):
+    """Is there sound beyond noise? Ignores the lows, where mains hum can be as loud as music."""
+    band = sosfilt(_MUSIC_BAND, x)[RATE // 10:]  # skip the filter settling
+    return np.sqrt(np.mean(band ** 2)) > QUIET
 
 
 class SongId:
@@ -53,7 +61,7 @@ class SongId:
     def _clip(self):
         i = self._pos % len(self._ring)
         x = np.concatenate([self._ring[i:], self._ring[:i]])
-        if np.sqrt(np.mean(x[-RATE * 4:] ** 2)) < QUIET:
+        if not has_music(x[-RATE * 4:]):
             return None
         x = x / max(1e-6, float(np.abs(x).max())) * 0.9
         out = io.BytesIO()

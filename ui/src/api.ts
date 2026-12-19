@@ -43,6 +43,7 @@ export type State = {
   bot: BotState;
   now: AlbumDetail | null;
   song: Song | null;
+  camera: boolean;
   songId: boolean;
   autoRecord: boolean;
   postSongs: boolean;
@@ -75,6 +76,7 @@ type Bridge = {
   save_token(token: string): Promise<State>;
   reconnect(): Promise<State>;
   set_channels(guild: string | null, voice: string | null, announce: string | null): Promise<State>;
+  set_camera(on: boolean): Promise<State>;
   go_live(channel: string): Promise<State>;
   stop(): Promise<State>;
   set_muted(muted: boolean): Promise<State>;

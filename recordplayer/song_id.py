@@ -107,7 +107,8 @@ class SongId:
     async def _ask(clip):
         from shazamio import Shazam  # slow to import
 
-        track = (await Shazam().recognize(clip)).get("track")
+        async with Shazam() as shazam:
+            track = (await shazam.recognize(clip)).get("track")
         if not track:
             return None
         facts = {m.get("title"): m.get("text") for s in track.get("sections", [])

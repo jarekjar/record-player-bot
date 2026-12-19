@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import catalog
 from .audio import AudioEngine
+from .camera import WindowCamera
 from .discord_bot import BotService
 from .dsp import BANDS, EQ_RANGE
 from .song_id import SongId
@@ -24,6 +25,8 @@ class Api:
         e = self._engine = AudioEngine()
         self._bot = BotService(e, self._from_chat)
         self._now = None
+        self._window = None  # set by app.py
+        self._camera = WindowCamera()
         self._pool = ThreadPoolExecutor(4)
 
         e.input, e.output = s.get("input"), s.get("output")
@@ -54,6 +57,7 @@ class Api:
             self._bot.connect(token)
 
     def _close(self):
+        self._camera.stop()
         self._bot.close()
         self._engine.close()
 
@@ -100,6 +104,7 @@ class Api:
             "bot": self._bot.state(),
             "now": self._now, "song": self._song_state(), "songId": self._song.enabled,
             "autoRecord": s.get("autoRecord", True), "postSongs": self._bot.post_songs,
+            "camera": self._camera.on,
             "guildId": s.get("guildId"), "voiceId": s.get("voiceId"),
             "announceId": self._bot.announce_id,
         }
@@ -206,6 +211,15 @@ class Api:
     def _play(self, album):
         self._played(album)
         self._bot.set_album(album)
+        return self.state()
+
+    # Camera
+
+    def set_camera(self, on):
+        if on:
+            self._camera.start(self._window.native.Handle.ToInt64())
+        else:
+            self._camera.stop()
         return self.state()
 
     # Discord

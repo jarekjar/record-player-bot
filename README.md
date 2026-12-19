@@ -6,6 +6,7 @@ A Windows app that streams your turntable to a Discord voice channel. By Jared N
 - **Go live.** Pick a server and voice channel, and optionally a text channel to post records in.
 - **Song recognition.** Shazam names the current song, highlights it in the tracklist, and sets it as the bot's status. When a different record starts playing, the app finds it and changes the cover.
 - **Sound.** Choose the input, set the gain, filter out rumble, and shape a 10-band EQ over a live spectrum. VU meters show the level, and a limiter stops clipping.
+- **Camera.** Show the app window as a webcam in Discord or any other app. Needs [OBS Studio](https://obsproject.com), which provides the virtual camera. OBS doesn't have to be running.
 - **Live listen.** Hear exactly what Discord hears on any output on your PC.
 
 ## Build and run

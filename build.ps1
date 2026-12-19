@@ -22,6 +22,7 @@ Invoke-Step $py @(
     "--windowed", "--icon", "assets\icon.ico", "--log-level", "WARN",
     "--add-data", "ui\dist;ui\dist", "--add-data", "assets\icon.ico;assets",
     "--collect-data", "discord", "--collect-all", "davey",
-    "--collect-all", "shazamio", "--collect-all", "shazamio_core"
+    "--collect-all", "shazamio", "--collect-all", "shazamio_core",
+    "--collect-all", "pyvirtualcam", "--collect-all", "windows_capture"
 )
 Write-Host "Built dist\Record Player\Record Player.exe"

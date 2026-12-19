@@ -47,6 +47,8 @@ class BotService:
         self.muted = False
         self.since = None
         self._announced = None
+        self._message = None  # the "Now spinning" post, edited as songs change
+        self._message_song = None
         self._task = None
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, name="discord", daemon=True).start()
@@ -185,10 +187,21 @@ class BotService:
             bitrate=min(384, max(128, channel.bitrate // 1000)),
             after=lambda e: e and log.error("Playback: %s", e),
         )
+        asyncio.create_task(self._log_health(vc))
         if not self.live:
             self.since = time.time()
-            self._announced = None
+            self._announced = self._message = self._message_song = None
         await self._show_album()
+
+    async def _log_health(self, vc):
+        """Discord drops audio silently, so record whether it is being sent and encrypted."""
+        await asyncio.sleep(6)
+        connection = vc._connection
+        session = connection.dave_session
+        stats = session and session.get_encryption_stats()
+        log.info("Voice: playing=%s, buffer=%d frames, encryption v%s ready=%s, %s packets ok, %s failed",
+                 vc.is_playing(), self.engine.discord_buffer.level, connection.dave_protocol_version,
+                 connection.can_encrypt, stats and stats.successes, stats and stats.failures)
 
     async def _stop(self):
         self.engine.discord_on = False
@@ -199,48 +212,62 @@ class BotService:
                 await vc.disconnect(force=True)
             await self.bot.change_presence(activity=None)
 
-    @staticmethod
-    def _embed(album):
-        embed = discord.Embed(title=album["title"], description=album["artist"] or None,
-                              color=discord.Color.gold())
+    def _embed(self):
+        """What's spinning: the song once it's known, until then the record."""
+        song, album = self.song, self.album
+        main = song or album
+        lines = [main["artist"], album["title"] if song and album else ""]
+        embed = discord.Embed(title=main["title"][:256], color=discord.Color.gold(),
+                              description="\n".join(x for x in lines if x) or None)
         embed.set_author(name="Now spinning")
-        if album["art"]:
-            embed.set_image(url=album["art"])
+        art = (album or {}).get("art") or main.get("art")
+        if art:
+            embed.set_image(url=art)
         return embed
 
     async def _show_status(self):
+        """Discord only lets bots set text here, not artwork."""
         a = self.song or self.album
-        name = " — ".join(p for p in (a["artist"], a["title"]) if p) if a else "a record"
+        name = " — ".join(p for p in (a["title"], a["artist"]) if p) if a else "a record"
+        record = self.album["title"] if self.song and self.album else None
         await self.bot.change_presence(activity=discord.Activity(
-            type=discord.ActivityType.playing, name=f"Spinning {name}"[:128]))
+            type=discord.ActivityType.playing, name=f"Spinning {name}"[:128], state=record and record[:128]))
 
-    async def _post(self, embed):
+    def _track_post(self, message):
+        """Remember the post so it can follow the songs on this record."""
+        self._message, self._message_song = message, self.song and self.song["title"]
+
+    async def _post(self):
         channel = self.announce_id and self.bot.get_channel(int(self.announce_id))
         if channel:
             try:
-                await channel.send(embed=embed)
+                self._track_post(await channel.send(embed=self._embed()))
             except discord.HTTPException as e:
                 raise RuntimeError(f"Streaming, but couldn't post in #{channel.name}.") from e
 
     async def _show_song(self):
         await self._show_status()
-        song = self.song
-        if song and self.post_songs:
-            embed = discord.Embed(title=song["title"], description=song["artist"] or None,
-                                  color=discord.Color.gold())
-            art = song["art"] or (self.album or {}).get("thumb")
-            if art:
-                embed.set_thumbnail(url=art)
-            await self._post(embed)
+        if not self.song or self.song["title"] == self._message_song:
+            return
+        if not self._message or (self.post_songs and self._message_song):
+            await self._post()
+            return
+        try:
+            await self._message.edit(embed=self._embed())
+            self._message_song = self.song["title"]
+        except discord.HTTPException as e:  # for example, someone deleted the post
+            log.warning("Updating the post: %s", e)
+            self._message = self._message_song = None
 
     async def _show_album(self, announce=True):
-        a = self.album
         await self._show_status()
-        if not a or self._announced == a["id"]:
+        a = self.album
+        if self._announced == (a and a["id"]):
             return
-        self._announced = a["id"]
-        if announce:
-            await self._post(self._embed(a))
+        self._announced = a and a["id"]
+        self._message = self._message_song = None
+        if a and announce:
+            await self._post()
 
     # Chat commands
 
@@ -349,6 +376,8 @@ class AlbumPicker(discord.ui.View):
             log.exception("Album details")
             album = {**self.albums[chosen], "tracks": []}
         await self.service._put_on_from_chat(album)
-        await interaction.edit_original_response(
-            content=None, embed=self.service._embed(album), view=None)
+        message = await interaction.edit_original_response(
+            content=None, embed=self.service._embed(), view=None)
+        # Interaction replies can only be edited for 15 minutes; a plain message always can.
+        self.service._track_post(interaction.channel.get_partial_message(message.id))
         self.stop()

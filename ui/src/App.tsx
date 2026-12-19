@@ -8,12 +8,14 @@ import { useSideProgress } from "./needle";
 import { tint } from "./tint";
 import { Sleeve, Turntable } from "./Turntable";
 
-type Act = (call: () => Promise<State>) => Promise<void>;
+/** Resolves to whether the call worked. */
+type Act = (call: () => Promise<State>) => Promise<boolean>;
 const opts = (names: string[]) => names.map((n) => ({ value: n, label: n }));
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [lookup, setLookup] = useState<{ text: string } | null>(null);
   const changes = useRef(0);
@@ -25,8 +27,10 @@ export function App() {
       const next = await call();
       if (mine === changes.current) setState(next);
       setProblem(null);
+      return true;
     } catch (e) {
       setProblem(message(e));
+      return false;
     }
   }, []);
 
@@ -66,7 +70,7 @@ export function App() {
   return (
     <div className="app">
       <Defs />
-      <Header state={state} act={act} openSettings={() => setSettings(true)} />
+      <Header state={state} act={act} tell={setNotice} openSettings={() => setSettings(true)} />
       <main>
         <section className="stage" aria-label="Now spinning">
           <Turntable album={now} spinning={spinning} progress={progress} />
@@ -102,8 +106,8 @@ export function App() {
             )}
           </div>
         </section>
-        <Crate nowId={now?.id} lookup={lookup} putOn={(id) => act(() => api.put_on(id))}
-          putOnManual={(text) => act(() => api.put_on_manual(text))} />
+        <Crate nowId={now?.id} lookup={lookup} putOn={async (id) => void (await act(() => api.put_on(id)))}
+          putOnManual={async (text) => void (await act(() => api.put_on_manual(text)))} />
       </main>
       <footer className="deck">
         <Source audio={audio} change={change} refresh={() => act(() => api.refresh_devices())} />
@@ -111,10 +115,10 @@ export function App() {
         <Equalizer audio={audio} change={change} />
         <Listen audio={audio} change={change} />
       </footer>
-      {problem && (
-        <div className="toast" role="alert">
-          {problem}
-          <button className="icon" onClick={() => setProblem(null)} aria-label="Dismiss"><Icon name="close" size={16} /></button>
+      {(problem ?? notice) && (
+        <div className={problem ? "toast bad" : "toast"} role={problem ? "alert" : "status"}>
+          {problem ?? notice}
+          <button className="icon" onClick={() => { setProblem(null); setNotice(null); }} aria-label="Dismiss"><Icon name="close" size={16} /></button>
         </div>
       )}
       {settings && <Settings state={state} act={act} close={() => setSettings(false)} />}
@@ -122,7 +126,12 @@ export function App() {
   );
 }
 
-function Header({ state, act, openSettings }: { state: State; act: Act; openSettings: () => void }) {
+function Header({ state, act, tell, openSettings }: {
+  state: State;
+  act: Act;
+  tell: (notice: string) => void;
+  openSettings: () => void;
+}) {
   const { bot } = state;
   const [busy, setBusy] = useState(false);
   const guild = bot.guilds.find((g) => g.id === state.guildId) ?? bot.guilds[0];
@@ -142,6 +151,15 @@ function Header({ state, act, openSettings }: { state: State; act: Act; openSett
         <i />
         {bot.status === "online" ? bot.name : bot.status === "connecting" ? "Connecting to Discord…" : "Discord isn't connected"}
         <Icon name="sliders" size={16} />
+      </button>
+      <button className="camera" aria-pressed={state.camera} title="Show this window as a webcam"
+        onClick={async () => {
+          const on = !state.camera;
+          if ((await act(() => api.set_camera(on))) && on)
+            tell("Camera is on. In Discord, choose OBS Virtual Camera as your camera. Don't minimize this window.");
+        }}>
+        <Icon name="camera" size={18} />
+        <span>{state.camera ? "Camera on" : "Camera"}</span>
       </button>
       {bot.live ? (
         <div className="live">
@@ -276,7 +294,7 @@ function Settings({ state, act, close }: { state: State; act: Act; close: () => 
           <>
             <Toggle label="Change the record when a different one is playing" on={state.autoRecord}
               onChange={(autoRecord) => act(() => api.set_options({ autoRecord }))} />
-            <Toggle label="Post each song in the channel you post records in" on={state.postSongs}
+            <Toggle label="Start a new post for each song instead of updating the last one" on={state.postSongs}
               onChange={(postSongs) => act(() => api.set_options({ postSongs }))} />
           </>
         )}

@@ -75,6 +75,9 @@ time { font-variant-numeric: tabular-nums; }
 .status i, .air i { width: 8px; height: 8px; border-radius: 4px; background: var(--soft); }
 .status.online i { background: oklch(0.78 0.17 150); }
 .status.error i { background: var(--red); }
+.camera { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; color: var(--soft); white-space: nowrap; }
+.camera:hover { background: var(--raised); color: var(--text); }
+.camera[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 650; }
 .live { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .live .select { max-width: 190px; }
 .air { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 6px; background: var(--red); color: #fff; font-weight: 700; }
@@ -304,8 +307,9 @@ main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp
 /* Overlays */
 .toast {
   position: fixed; left: 50%; bottom: 262px; translate: -50%; display: flex; align-items: center; gap: 12px; max-width: 560px;
-  padding: 10px 10px 10px 18px; border-radius: 12px; background: oklch(0.36 0.1 25); box-shadow: 0 10px 30px #000a;
+  padding: 10px 10px 10px 18px; border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px #000a;
 }
+.toast.bad { background: oklch(0.36 0.1 25); }
 dialog { width: 460px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--text); box-shadow: 0 24px 60px #000c; }
 dialog::backdrop { background: #0009; }
 dialog h2 { font-size: 22px; font-weight: 750; margin-bottom: 6px; }
@@ -317,7 +321,7 @@ dialog form + h2 { margin-top: 28px; }
 .options { display: grid; gap: 12px; justify-items: start; margin: 16px 0 24px; }
 
 
-@media (max-width: 1240px) { .live .select { max-width: 140px; } .top { gap: 12px; } }
+@media (max-width: 1240px) { .camera span { display: none; } .live .select { max-width: 140px; } .top { gap: 12px; } }
 @media (prefers-reduced-motion: reduce) {
   .spinning > .turning, .strobe.spinning, .tonearm.down, .air i { animation: none; }
   .platter > .disc, .now .sleeve { animation: none; }

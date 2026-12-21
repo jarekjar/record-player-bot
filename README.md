@@ -4,7 +4,7 @@ A Windows app that streams your turntable, or music from the web, to a Discord v
 
 ![The turntable, the current song, and saved records](docs/main.webp)
 
-Version 1 was a Python app with a React interface. This version is ported to Rust: the audio engine, the Discord bot, and song recognition are all native now, and the window runs on [Tauri](https://tauri.app). The interface is still React, with a new 3D turntable. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
+Version 1 was a Python app with a React interface. Version 2 is written in Rust. Since 2.1 that includes the window, which is drawn with [egui](https://github.com/emilk/egui) and has a 3D turntable. A browser (WebView2) starts only when you open a site in the Online tab. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
 
 ## What it does
 
@@ -28,7 +28,7 @@ Get **Record-Player.exe** from the [latest release](https://github.com/jarekjar/
 
 There's no installer. Put `Record-Player.exe` anywhere you like and open it. The app isn't code-signed, so Windows may warn you the first time. Choose **More info**, then **Run anyway**.
 
-If the window doesn't open, install Microsoft's [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already has it.
+If sites don't open in the Online tab, install Microsoft's [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already has it.
 
 ### Connect Discord
 
@@ -79,7 +79,7 @@ Turn on **Camera**, then choose **OBS Virtual Camera** as your camera in Discord
 
 ## Build it yourself
 
-You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools, [CMake](https://cmake.org/download/), and Node 20.19 or newer.
+You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools and [CMake](https://cmake.org/download/).
 
 ```powershell
 .\build.ps1
@@ -91,9 +91,7 @@ A build can also read `DISCORD_TOKEN` from a `.env` file in this folder.
 ## Development
 
 ```powershell
-npm --prefix ui ci
-npm --prefix ui run dev              # leave running
-cd src-tauri; cargo run              # in a second terminal
+cargo run
 cargo test
 ```
 
@@ -101,8 +99,10 @@ Set `RECORDPLAYER_HOME` to another folder to run a separate copy with its own se
 
 | Path | Contents |
 | --- | --- |
-| `src-tauri/` | The app, in Rust: audio engine, Discord bot, catalog (Deezer), song recognition (Shazam), online player, camera |
-| `ui/` | React interface, with the turntable in three.js |
+| `src/` | Audio engine, Discord bot, catalog (Deezer), song recognition (Shazam), online player, camera |
+| `src/ui/` | The window, with the 3D turntable in `stage.rs` and `stage.wgsl` |
+| `assets/` | Turntable model, textures, and font |
+| `tools/` | Script that packs the turntable model |
 | `bot.py` | The original Python console bot. Needs ffmpeg and `requirements.txt` |
 
 Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.
@@ -112,4 +112,5 @@ Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.
 - [Pioneer PLX-1000 Turntable Ltd. (Remastered)](https://sketchfab.com/3d-models/147cd49228e24746a6a2b3c45440d989) by mateuszkolakowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recoloured and split into moving parts.
 - [12" Vinyl Record](https://sketchfab.com/3d-models/dd27284e8c1a4622b3a0433c7cc8ee72) by AleixoAlonso, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Label removed and surface changed.
 - Walnut texture and studio lighting from [Poly Haven](https://polyhaven.com), CC0.
+- [Archivo](https://github.com/Omnibus-Type/Archivo) font by Omnibus-Type, SIL Open Font License.
 - Audio fingerprinting ported from [shazamio-core](https://github.com/shazamio/shazamio-core) by dotX12, MIT.

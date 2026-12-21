@@ -12,5 +12,4 @@ node_modules/
 dist/
 build/
 *.spec
-src-tauri/target/
-src-tauri/gen/
+target/

@@ -101,6 +101,7 @@ pub enum Audio {
     EqOn(bool),
     Mono(bool),
     Rumble(bool),
+    Declick(bool),
     Volume(f64),
     Input(String),
     Output(String),
@@ -122,6 +123,7 @@ pub struct State {
     pub gain: f64,
     pub mono: bool,
     pub rumble: bool,
+    pub declick: bool,
     pub eq_on: bool,
     pub eq: Vec<Band>,
     pub source: Source,
@@ -167,6 +169,7 @@ impl App {
             dsp::Settings {
                 gain_db: settings.get("gain").unwrap_or(6.0),
                 rumble: on("rumble", true),
+                declick: on("declick", false),
                 mono: on("mono", false),
                 eq_on: on("eqOn", true),
                 eq,
@@ -295,6 +298,10 @@ impl App {
             Audio::Rumble(on) => {
                 self.engine.change(|s| s.rumble = on);
                 self.settings.set("rumble", on)
+            }
+            Audio::Declick(on) => {
+                self.engine.change(|s| s.declick = on);
+                self.settings.set("declick", on)
             }
             Audio::Volume(volume) => {
                 self.engine.set_volume(volume as f32);
@@ -526,6 +533,7 @@ impl App {
             gain: set.gain_db,
             mono: set.mono,
             rumble: set.rumble,
+            declick: set.declick,
             eq_on: set.eq_on,
             eq: set.eq,
             source: now.source,

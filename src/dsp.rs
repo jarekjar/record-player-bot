@@ -193,18 +193,66 @@ impl Limiter {
     }
 }
 
+/// Catches clicks and pops. A sample that jumps far past its neighbours in a single
+/// step and jumps straight back is a spike, and gets replaced by the middle of the
+/// samples around it. The threshold follows how much the music itself jumps, so loud
+/// passages never trigger it.
+struct Declick {
+    prev: [f64; 2],
+    env: [f64; 2],
+    primed: bool,
+}
+
+const CLICK_FLOOR: f64 = 0.02;
+const CLICK_MARGIN: f64 = 8.0;
+
+impl Declick {
+    fn new() -> Self {
+        Self { prev: [0.0; 2], env: [0.0; 2], primed: false }
+    }
+
+    fn run(&mut self, x: &mut [[f64; 2]]) {
+        for i in 0..x.len() {
+            let frame = x[i];
+            if !self.primed {
+                self.prev = [f64::from(frame[0]), f64::from(frame[1])];
+                self.primed = true;
+                continue;
+            }
+            if i + 1 < x.len() {
+                let next = x[i + 1];
+                let mut fixed = frame;
+                for c in 0..2 {
+                    let s = f64::from(frame[c]);
+                    let jump = s - self.prev[c];
+                    self.env[c] += (jump.abs() - self.env[c]) * 0.00002;
+                    let back = f64::from(next[c]) - s;
+                    let over = (CLICK_MARGIN * self.env[c]).max(CLICK_FLOOR);
+                    if jump.abs() > over && back.abs() > over && jump * back < 0.0 {
+                        fixed[c] = (self.prev[c] + f64::from(next[c])) / 2.0;
+                    }
+                }
+                x[i] = fixed;
+            }
+            self.prev = [f64::from(x[i][0]), f64::from(x[i][1])];
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub gain_db: f64,
     pub rumble: bool,
+    pub declick: bool,
     pub mono: bool,
     pub eq_on: bool,
     pub eq: Vec<Band>,
 }
 
-/// Gain, rumble filter, EQ, limiter.
+/// Gain, de-click, rumble filter, EQ, limiter.
 pub struct Chain {
     gain: Option<f32>,
+    declick: Declick,
     rumble: Biquad,
     eq: Vec<(Band, Biquad)>,
     limiter: Limiter,
@@ -214,6 +262,7 @@ impl Chain {
     pub fn new() -> Self {
         Self {
             gain: None,
+            declick: Declick::new(),
             rumble: cut(Shape::LowCut, 25.0, 0.707), // motor rumble and warp wobble
             eq: Vec::with_capacity(MAX_BANDS * 2),
             limiter: Limiter { held: [[0.0; 2]; BLOCK], held_need: 1.0, gain: 1.0 },
@@ -234,6 +283,9 @@ impl Chain {
             if set.mono {
                 *x = [(x[0] + x[1]) / 2.0; 2];
             }
+        }
+        if set.declick {
+            self.declick.run(&mut x);
         }
         if set.rumble {
             self.rumble.run(&mut x);
@@ -448,7 +500,7 @@ mod tests {
     }
 
     fn settings(eq: Vec<Band>) -> Settings {
-        Settings { gain_db: 0.0, rumble: false, mono: false, eq_on: true, eq }
+        Settings { gain_db: 0.0, rumble: false, declick: false, mono: false, eq_on: true, eq }
     }
 
     fn run(set: &Settings, x: &[Frame]) -> Vec<Frame> {
@@ -526,6 +578,23 @@ mod tests {
         x[30000..36000].iter_mut().for_each(|f| *f = f.map(|s| s * 30.0));
         let peak = run(&settings(vec![]), &x).iter().flatten().fold(0f32, |m, s| m.max(s.abs()));
         assert!(peak <= CEILING + 1e-5, "{peak}");
+    }
+
+    #[test]
+    fn declick_removes_spikes_without_touching_music() {
+        let mut x = sine(440.0, 2.0, 0.2);
+        x[48_000] = [5.0, -5.0]; // one-sample clicks
+        x[95_000] = [-4.0, 4.0];
+        let mut set = settings(vec![]);
+        set.declick = true;
+        let (clean, raw) = (run(&set, &x), run(&settings(vec![]), &x));
+        // With the de-clicker off, the limiter merely tames the clicks; the jumps remain.
+        assert!(biggest_jump(&raw) > 0.5, "{}", biggest_jump(&raw));
+        // With it on, only the sine's own slope is left.
+        let steepest = 0.2 * 2.0 * std::f64::consts::PI * 440.0 / RATE as f64;
+        assert!(biggest_jump(&clean) < (steepest * 1.5) as f32, "{}", biggest_jump(&clean));
+        // The music itself is untouched.
+        assert!((level(&clean) - level(&sine(440.0, 2.0, 0.2))).abs() < 0.1);
     }
 
     #[test]

@@ -141,18 +141,25 @@ impl Deck {
         }
         self.gain.send(cx, Audio::Gain);
 
-        let left = r.right() - toggle_width(ui, if online { "Mono" } else { "Rumble filter" });
+        let all = ["Rumble filter", "Mono", "De-click"];
+        let labels = if online { &all[1..] } else { &all[..] };
+        let left = r.right() - labels.iter().map(|l| toggle_width(ui, l)).fold(0.0, f32::max);
         let middle = area.bottom() - 84.0;
-        let mono = pos2(left, middle + if online { 0.0 } else { 17.0 });
+        let top = middle - 17.0 * (labels.len() as f32 - 1.0) / 2.0;
         if !online {
-            let t = toggle(ui, &theme, Id::unique("rumble"), pos2(left, middle - 17.0), "Rumble filter", state.rumble);
+            let t = toggle(ui, &theme, Id::unique("rumble"), pos2(left, top), "Rumble filter", state.rumble);
             if t.on_hover_text("Cuts motor noise and warp wobble below 25 Hz").clicked() {
                 cx.audio(Audio::Rumble(!state.rumble));
             }
         }
-        let t = toggle(ui, &theme, Id::unique("mono"), mono, "Mono", state.mono);
+        let mono = top + 17.0 * if online { 0.0 } else { 1.0 };
+        let t = toggle(ui, &theme, Id::unique("mono"), pos2(left, mono), "Mono", state.mono);
         if t.on_hover_text("Best for mono pressings").clicked() {
             cx.audio(Audio::Mono(!state.mono));
+        }
+        let t = toggle(ui, &theme, Id::unique("declick"), pos2(left, mono + 17.0), "De-click", state.declick);
+        if t.on_hover_text("Fills in pops and clicks from dust and scratches").clicked() {
+            cx.audio(Audio::Declick(!state.declick));
         }
     }
 

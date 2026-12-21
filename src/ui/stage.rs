@@ -159,11 +159,21 @@ struct Motion {
     view: [f32; 2],
     want: [f32; 2],
     awake: f32,
+    /// Holding the picture still, for the 3D-off switch.
+    frozen: bool,
 }
 
 impl Motion {
     fn set(&mut self, look: Look) {
         if look == self.look {
+            return;
+        }
+        if self.frozen {
+            // A still picture has no time for taking a record off, so it jumps straight to the new one.
+            self.shown = look.key.clone();
+            self.look = look;
+            self.change = None;
+            self.undressed = true;
             return;
         }
         if look.key != self.shown && (self.change.is_none() || look.key != self.look.key) {
@@ -182,7 +192,7 @@ impl Motion {
     }
 
     fn moving(&self) -> bool {
-        self.awake > 0.0 || self.look.spinning || self.speed > 0.001 || self.change.is_some()
+        !self.frozen && (self.awake > 0.0 || self.look.spinning || self.speed > 0.001 || self.change.is_some())
     }
 
     /// Moves everything along, and says where each part goes and whether shadows changed.
@@ -1121,6 +1131,18 @@ impl Stage {
         self.motion.moving()
     }
 
+    /// Holds the picture as it is, so nothing redraws. Record changes still redraw once.
+    pub fn freeze(&mut self) {
+        self.motion.frozen = true;
+    }
+
+    pub fn thaw(&mut self) {
+        if self.motion.frozen {
+            self.motion.frozen = false;
+            self.motion.awake = 2.5;
+        }
+    }
+
     /// Puts the current record's label and gaps on it.
     fn dress(&mut self) {
         let [level, even, white] = &self.blank;
@@ -1179,7 +1201,7 @@ impl Stage {
     pub fn draw(&mut self, size: [u32; 2], inset: f32, progress: f32, dt: f32) -> Option<TextureId> {
         let size = size.map(|v| v.clamp(16, 4096));
         self.resize(size);
-        if !self.motion.moving() && self.drawn {
+        if !self.motion.moving() && self.drawn && !self.motion.undressed {
             return self.texture;
         }
         let (parts, moved) = self.motion.step(dt, progress);

@@ -16,7 +16,8 @@ function Invoke-Step($File, $Arguments) {
 
 # Keep this PC's user folder out of the paths that Rust and C put in the exe
 $env:CL = "/d1trimfile:`"$env:USERPROFILE`""
-$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+# Build the Visual C++ runtime into the exe, so it opens on PCs that don't have it
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=~", "-Ctarget-feature=+crt-static") -join [char]0x1f
 Invoke-Step cargo @("build", "--release")
 New-Item -ItemType Directory -Force dist | Out-Null
 Copy-Item "target\release\record-player.exe" "dist\Record Player.exe" -Force

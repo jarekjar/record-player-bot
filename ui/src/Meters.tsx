@@ -32,7 +32,7 @@ function VuFace({ channel, name }: { channel: 0 | 1; name: string }) {
     needle.current?.setAttribute("transform", `rotate(${(-SWING + m.x * SWING * 2).toFixed(2)} 100 118)`);
   });
   return (
-    <svg className="vu" viewBox="0 0 200 108" role="img" aria-label={`${name} channel VU meter`}>
+    <svg className="vu" viewBox="0 0 200 108" preserveAspectRatio="xMidYMax meet" role="img" aria-label={`${name} channel VU meter`}>
       <path d={arc(-SWING, angle(0), 80)} className="scale" />
       <path d={arc(angle(0), SWING, 80)} className="scale hot" />
       {MARKS.map((m) => (
@@ -42,9 +42,10 @@ function VuFace({ channel, name }: { channel: 0 | 1; name: string }) {
         </g>
       ))}
       <text x="100" y="74" className="vu-mark">VU</text>
-      <g ref={needle}><line x1="100" x2="100" y1="118" y2="31" className="needle" /></g>
+      <g ref={needle}><line x1="102.5" x2="102.5" y1="118" y2="34" className="needle-shadow" /><line x1="100" x2="100" y1="118" y2="31" className="needle" /></g>
       <circle cx="100" cy="118" r="17" className="hub" />
       <text x="14" y="98" className="channel">{name[0]}</text>
+      <path d="M-200-300H400V-10Q100 20-200 100Z" className="glass" />
     </svg>
   );
 }

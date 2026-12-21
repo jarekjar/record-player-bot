@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message, useLive, type AudioState, type State } from "./api";
-import { clock, Defs, Icon, Knob, Select, Toggle } from "./controls";
+import { clock, Icon, Knob, Select, Toggle } from "./controls";
 import { Crate, Tracks } from "./Crate";
 import { Equalizer } from "./Equalizer";
 import { Meters } from "./Meters";
-import { useSideProgress } from "./needle";
+import { Online } from "./Online";
 import { tint } from "./tint";
-import { Sleeve, Turntable } from "./Turntable";
+import { sideOf, Sleeve, Turntable, useSideProgress } from "./Turntable";
 
 /** Resolves to whether the call worked. */
 type Act = (call: () => Promise<State>) => Promise<boolean>;
+type View = "deck" | "online";
 const opts = (names: string[]) => names.map((n) => ({ value: n, label: n }));
 
 export function App() {
@@ -18,6 +19,8 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [lookup, setLookup] = useState<{ text: string } | null>(null);
+  const [view, setView] = useState<View>("deck");
+  const [accent, setAccent] = useState("#8fc4ee");
   const changes = useRef(0);
 
   /** Run a bridge call and adopt the state it returns. */
@@ -52,15 +55,16 @@ export function App() {
   }, []);
 
   const now = state?.now ?? null;
+  const cover = state?.source === "online" ? state.song?.art : now?.thumb;
   useEffect(() => {
     let current = true;
-    void tint(now?.thumb, () => current);
+    void tint(cover, () => current).then((c) => c && setAccent(c));
     return () => {
       current = false;
     };
-  }, [now?.thumb]);
+  }, [cover]);
 
-  const spinning = !!now || !!state?.bot.live || !!state?.audio.monitor;
+  const spinning = state?.source === "deck" && (!!now || state.bot.live || state.audio.monitor);
   const progress = useSideProgress(now, state?.song ?? null, spinning);
 
   if (!state) return <div className="boot">Warming up…</div>;
@@ -69,19 +73,35 @@ export function App() {
 
   return (
     <div className="app">
-      <Defs />
-      <Header state={state} act={act} tell={setNotice} openSettings={() => setSettings(true)} />
-      <main>
+      <Header state={state} view={view} setView={setView} act={act} tell={setNotice} openSettings={() => setSettings(true)} />
+      {view === "online" && <Online state={state} covered={settings} act={act} />}
+      <main hidden={view !== "deck"}>
         <section className="stage" aria-label="Now spinning">
-          <Turntable album={now} spinning={spinning} progress={progress} />
+          <Turntable album={now} spinning={spinning} progress={progress} accent={accent} visible={view === "deck"}
+            gaps={sideOf(now, song?.track ?? null).gaps} />
           <div className="now">
             {now ? (
               <>
                 <Sleeve key={now.id} album={{ ...now, thumb: now.art }} />
                 <h1 className={now.title.length > 30 ? "long" : undefined}>{now.title}</h1>
                 <p>{now.artist}</p>
+                {state.source === "deck" && state.songId && song?.track !== null && (
+                  <div className={song ? "playing-song" : "playing-song waiting"} aria-live="polite">
+                    <i><b /><b /><b /></i>
+                    <div>
+                      <small>{song ? "Now playing" : "Song"}</small>
+                      <strong>{song ? song.title : "Listening for it…"}</strong>
+                    </div>
+                  </div>
+                )}
                 <Tracks detail={now} playing={song?.track} />
-                <button className="quiet" onClick={() => act(() => api.take_off())}>Take it off</button>
+                <div className="row">
+                  <button className="quiet" onClick={() => act(() => api.take_off())}>Take it off</button>
+                  <button className="quiet" title="Takes it off, removes it from My records, and stops it from being picked again"
+                    onClick={() => act(() => api.wrong_record())}>
+                    Wrong record
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -89,7 +109,7 @@ export function App() {
                 <p>Find a record and put it on. You can also go live without one.</p>
               </>
             )}
-            {song && song.track === null && (
+            {state.source === "deck" && song && song.track === null && (
               <div className="song">
                 {song.art && <img src={song.art} alt="" />}
                 <div>
@@ -110,13 +130,13 @@ export function App() {
           putOnManual={async (text) => void (await act(() => api.put_on_manual(text)))} />
       </main>
       <footer className="deck">
-        <Source audio={audio} change={change} refresh={() => act(() => api.refresh_devices())} />
+        <Source audio={audio} online={state.source === "online"} change={change} refresh={() => act(() => api.refresh_devices())} />
         <Meters />
-        <Equalizer audio={audio} change={change} />
+        <Equalizer audio={audio} range={state.eqRange} max={state.maxBands} change={change} />
         <Listen audio={audio} change={change} />
       </footer>
       {(problem ?? notice) && (
-        <div className={problem ? "toast bad" : "toast"} role={problem ? "alert" : "status"}>
+        <div className={`toast${problem ? " bad" : ""}${view === "online" ? " low" : ""}`} role={problem ? "alert" : "status"}>
           {problem ?? notice}
           <button className="icon" onClick={() => { setProblem(null); setNotice(null); }} aria-label="Dismiss"><Icon name="close" size={16} /></button>
         </div>
@@ -126,8 +146,10 @@ export function App() {
   );
 }
 
-function Header({ state, act, tell, openSettings }: {
+function Header({ state, view, setView, act, tell, openSettings }: {
   state: State;
+  view: View;
+  setView: (view: View) => void;
   act: Act;
   tell: (notice: string) => void;
   openSettings: () => void;
@@ -147,6 +169,14 @@ function Header({ state, act, tell, openSettings }: {
   return (
     <header className="top">
       <div className="brand"><b>Record Player</b><span>by Jared Nimbus</span></div>
+      <div className="views" role="tablist">
+        {(["deck", "online"] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
+            {v === "deck" ? "Turntable" : "Online"}
+            {state.source === v && <i title="The current source" />}
+          </button>
+        ))}
+      </div>
       <button className={`status ${bot.status}`} onClick={openSettings} title="Settings">
         <i />
         {bot.status === "online" ? bot.name : bot.status === "connecting" ? "Connecting to Discord…" : "Discord isn't connected"}
@@ -166,7 +196,6 @@ function Header({ state, act, tell, openSettings }: {
           <span className="air"><i />{bot.reconnecting ? "Reconnecting" : "On air"}</span>
           <b>{bot.liveChannel}</b>
           <Elapsed since={bot.since!} />
-          {bot.latency !== null && <small>{bot.latency} ms</small>}
           <Toggle label="Mute" on={bot.muted} title="Silence the stream while you flip the record"
             onChange={(m) => act(() => api.set_muted(m))} />
           <button className="stop" disabled={busy} onClick={() => run(() => api.stop())}>Stop</button>
@@ -206,12 +235,12 @@ function Elapsed({ since }: { since: number }) {
 
 type Panel = { audio: AudioState; change: (c: Partial<AudioState>) => void };
 
-function Source({ audio, change, refresh }: Panel & { refresh: () => void }) {
+function Source({ audio, online, change, refresh }: Panel & { online: boolean; refresh: () => void }) {
   const [gain, setGain] = useLive(audio.gain, (g) => change({ gain: g }));
   return (
     <section className="zone" aria-label="Input">
       <header>
-        <h2>Input</h2>
+        <h2>{online ? "Online input" : "Input"}</h2>
         <button className="icon" onClick={refresh} aria-label="Rescan audio devices" title="Rescan audio devices">
           <Icon name="refresh" size={16} />
         </button>
@@ -222,8 +251,8 @@ function Source({ audio, change, refresh }: Panel & { refresh: () => void }) {
         <Knob label="Gain" value={gain} min={-12} max={30} step={0.5} reset={0} onChange={setGain}
           format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`} />
         <div className="toggles">
-          <Toggle label="Rumble filter" on={audio.rumble} title="Cuts motor noise and warp wobble below 25 Hz"
-            onChange={(rumble) => change({ rumble })} />
+          {!online && <Toggle label="Rumble filter" on={audio.rumble} title="Cuts motor noise and warp wobble below 25 Hz"
+            onChange={(rumble) => change({ rumble })} />}
           <Toggle label="Mono" on={audio.mono} title="Best for mono pressings" onChange={(mono) => change({ mono })} />
         </div>
       </div>
@@ -306,6 +335,10 @@ function Settings({ state, act, close }: { state: State; act: Act; close: () => 
           onChange={(flipCamera) => act(() => api.set_options({ flipCamera }))} />
       </div>
       <button className="quiet" onClick={() => dialog.current?.close()}>Done</button>
+      <p className="credits">
+        Turntable: “Pioneer PLX-1000 Turntable Ltd. (Remastered)” by mateuszkolakowski. Record: “12" Vinyl Record” by
+        AleixoAlonso. Both from Sketchfab, CC BY 4.0, modified. Wood and lighting from Poly Haven, CC0.
+      </p>
     </dialog>
   );
 }

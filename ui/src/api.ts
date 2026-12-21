@@ -1,3 +1,4 @@
+import { Channel as Stream, invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Track = { title: string; seconds: number };
@@ -7,6 +8,12 @@ export type AlbumDetail = Album & { tracks: Track[] };
 export type Song = { title: string; artist: string; album: string; art: string; track: number | null };
 export type PlayedRecord = Album & { plays: number; last: number };
 export type Artist = { id: string; name: string; photo: string; albumCount: number };
+
+export type Shape = "bell" | "lowShelf" | "highShelf" | "lowCut" | "highCut";
+export type Band = { id: number; shape: Shape; freq: number; gain: number; q: number };
+export type Source = "deck" | "online";
+export type Playing = Omit<Song, "track"> & { ad: boolean; playing: boolean; position: number; duration: number };
+export type Place = { x: number; y: number; width: number; height: number };
 
 export type AudioState = {
   inputs: string[];
@@ -20,7 +27,7 @@ export type AudioState = {
   gain: number;
   mono: boolean;
   rumble: boolean;
-  eq: number[];
+  eq: Band[];
   eqOn: boolean;
 };
 export type Channel = { id: string; name: string; listeners?: number };
@@ -36,10 +43,15 @@ export type BotState = {
   muted: boolean;
   reconnecting: boolean;
   liveChannel: string | null;
-  latency: number | null;
 };
 export type State = {
   audio: AudioState;
+  eqRange: number;
+  maxBands: number;
+  source: Source;
+  /** The virtual audio cable's input, if one is installed. */
+  cable: string | null;
+  online: { url: string | null; playing: Playing | null };
   bot: BotState;
   now: AlbumDetail | null;
   song: Song | null;
@@ -61,7 +73,6 @@ export type Frame = {
 };
 
 type Bridge = {
-  frame(): Promise<Frame | null>;
   state(): Promise<State>;
   set_audio(changes: Partial<AudioState>): Promise<State>;
   refresh_devices(): Promise<State>;
@@ -73,6 +84,14 @@ type Bridge = {
   put_on(id: string): Promise<State>;
   put_on_manual(text: string): Promise<State>;
   take_off(): Promise<State>;
+  wrong_record(): Promise<State>;
+  set_source(source: Source): Promise<State>;
+  online_open(address: string): Promise<State>;
+  online_place(place: Place | null): Promise<null>;
+  online_run(action: "back" | "forward" | "reload" | "toggle"): Promise<State>;
+  online_close(): Promise<State>;
+  open_mixer(): Promise<State>;
+  open_cable_site(): Promise<State>;
   set_options(options: Partial<Pick<State, "songId" | "autoRecord" | "postSongs" | "flipCamera">>): Promise<State>;
   save_token(token: string): Promise<State>;
   reconnect(): Promise<State>;
@@ -83,26 +102,12 @@ type Bridge = {
   set_muted(muted: boolean): Promise<State>;
 };
 
-declare global {
-  interface Window {
-    pywebview?: { api: Bridge };
-  }
-}
-
-const bridgeReady = new Promise<void>((resolve) => {
-  if (window.pywebview?.api?.state) resolve();
-  else window.addEventListener("pywebviewready", () => resolve(), { once: true });
-});
-
 export const api = new Proxy({} as Bridge, {
-  get:
-    (_, name: string) =>
-    async (...args: unknown[]) => {
-      await bridgeReady;
-      const bridge = window.pywebview!.api as unknown as Record<string, (...a: unknown[]) => unknown>;
-      return bridge[name](...args);
-    },
+  get: (_, method: string) => (...args: unknown[]) => invoke("call", { method, args }),
 });
+
+/** A picture's address that canvases and WebGL may read, whatever site it's from. */
+export const art = (url: string) => `http://art.localhost/?url=${encodeURIComponent(url)}`;
 
 // Meters update outside React: listeners draw straight to the canvas or SVG.
 type Listener = (frame: Frame | null, dt: number) => void;
@@ -119,19 +124,16 @@ export function useFrame(listener: Listener) {
 }
 
 let latest: Frame | null = null;
-void (async () => {
-  for (;;) {
-    const started = performance.now();
-    latest = await api.frame().catch(() => null);
-    await new Promise((r) => setTimeout(r, Math.max(4, 33 - (performance.now() - started))));
-  }
-})();
+const readings = new Stream<Frame | null>();
+readings.onmessage = (frame) => (latest = frame);
+void invoke("frames", { channel: readings });
 let last = performance.now();
 requestAnimationFrame(function draw(t) {
-  const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
+  requestAnimationFrame(draw);
+  if (t - last < 12) return; // as fast as readings arrive
+  const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
   for (const l of listeners) l(latest, dt);
-  requestAnimationFrame(draw);
 });
 
 /** A control value that answers instantly and sends at most one change per 60 ms. */

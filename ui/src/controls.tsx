@@ -8,6 +8,8 @@ const ICONS = {
   sliders: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />,
   headphones: <path d="M4 17v-4a8 8 0 0 1 16 0v4M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z" />,
   camera: <path d="M4 7h10.5v10H4zM14.5 11l5.5-3v8l-5.5-3" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  trash: <path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
 } satisfies Record<string, ReactNode>;
 
@@ -68,6 +70,7 @@ export function Knob(props: {
   const t = (value - min) / (max - min);
   return (
     <div className="knob">
+      <i className="cap" />
       <svg viewBox="0 0 100 100" tabIndex={0} role="slider" aria-label={props.label} aria-valuemin={min}
         aria-valuemax={max} aria-valuenow={value} aria-valuetext={props.format(value)}
         onPointerDown={(e) => {
@@ -93,32 +96,11 @@ export function Knob(props: {
           <line key={a} x1="50" y1="3" x2="50" y2="9" transform={`rotate(${a} 50 50)`}
             className={i / 10 <= t + 0.001 ? "tick on" : "tick"} />
         ))}
-        <circle cx="50" cy="50" r="36" fill="url(#rim)" />
-        <circle cx="50" cy="50" r="32" fill="url(#cap)" />
-        <line x1="50" y1="22" x2="50" y2="35" className="pointer" transform={`rotate(${-135 + t * 270} 50 50)`} />
+        <line x1="50" y1="19" x2="50" y2="31" className="pointer" transform={`rotate(${-135 + t * 270} 50 50)`} />
       </svg>
       <b>{props.format(value)}</b>
       <span>{props.label}</span>
     </div>
-  );
-}
-
-/** Gradients shared by every inline SVG. */
-export function Defs() {
-  return (
-    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-      <defs>
-        <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#666b75" /><stop offset="1" stopColor="#121317" />
-        </linearGradient>
-        <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2d3036" /><stop offset="1" stopColor="#1a1c20" />
-        </linearGradient>
-        <linearGradient id="metal" x1="390" y1="0" x2="445" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#9ba0a9" /><stop offset=".75" stopColor="#f4f5f7" /><stop offset="1" stopColor="#7b8089" />
-        </linearGradient>
-      </defs>
-    </svg>
   );
 }
 

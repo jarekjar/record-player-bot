@@ -1,3 +1,5 @@
+import { art } from "./api";
+
 /** Tune the app's hue to a record cover. Black-and-white covers give a neutral theme. */
 const DEFAULT = { h: 235, c: 1 };
 
@@ -15,7 +17,7 @@ function oklabAB(r: number, g: number, b: number) {
 async function dominant(src: string) {
   const img = new Image();
   img.crossOrigin = "anonymous";
-  img.src = src;
+  img.src = art(src);
   await img.decode();
   const n = 40;
   const canvas = Object.assign(document.createElement("canvas"), { width: n, height: n });
@@ -38,9 +40,23 @@ async function dominant(src: string) {
   return { h: (h + 360) % 360, c: Math.min(1, total / (n * n) / 0.04) };
 }
 
+/** Returns the accent colour, or null if a newer cover has taken over. */
 export async function tint(src: string | undefined, isCurrent: () => boolean) {
   const t = src ? await dominant(src).catch(() => DEFAULT) : DEFAULT;
-  if (!isCurrent()) return;
+  if (!isCurrent()) return null;
   document.documentElement.style.setProperty("--h", t.h.toFixed(1));
   document.documentElement.style.setProperty("--c", t.c.toFixed(2));
+  return hex(0.82, 0.12 * t.c, t.h);
+}
+
+/** The same colour as CSS oklch(), for the 3D scene. */
+function hex(l: number, c: number, h: number) {
+  const a = c * Math.cos((h * Math.PI) / 180);
+  const b = c * Math.sin((h * Math.PI) / 180);
+  const [x, y, z] = [l + 0.3963 * a + 0.2158 * b, l - 0.1056 * a - 0.0639 * b, l - 0.0895 * a - 1.2915 * b].map((v) => v ** 3);
+  const rgb = [4.0767 * x - 3.3077 * y + 0.231 * z, -1.2684 * x + 2.6098 * y - 0.3413 * z, -0.0042 * x - 0.7034 * y + 1.7076 * z];
+  return `#${rgb
+    .map((v) => Math.min(1, Math.max(0, v)))
+    .map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, "0"))
+    .join("")}`;
 }

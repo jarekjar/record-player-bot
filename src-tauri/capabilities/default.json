@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The app's own page. Music sites opened in the Online tab get nothing.",
+  "webviews": ["main"],
+  "permissions": ["core:default", "allow-call", "allow-frames"]
+}

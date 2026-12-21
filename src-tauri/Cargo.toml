@@ -1,0 +1,52 @@
+[package]
+name = "record-player"
+version = "2.0.0"
+edition = "2024"
+description = "Streams your turntable to Discord"
+authors = ["Jared Nimbus"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+crc32fast = "1"
+futures = "0.3"
+log = "0.4"
+parking_lot = "0.12"
+rand = "0.9"
+realfft = "3"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serenity = { version = "0.12.5", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "rustls_backend", "utils", "collector"] }
+simplelog = "0.12"
+songbird = "0.6.1"
+symphonia = { version = "0.5", default-features = false, features = ["pcm"] } # lets songbird read our stream
+tauri = { version = "2", features = ["unstable"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+wasapi = "0.28"
+webview2-com = "0.39"
+windows-capture = "2"
+
+[dependencies.windows]
+version = "0.62" # the version webview2-com uses
+features = [
+  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security_Credentials",
+  "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security",
+  "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
+
+# Audio maths is unusable without optimisation, even in debug builds.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

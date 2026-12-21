@@ -15,7 +15,9 @@ function Grid<T extends Album>(props: {
   note?: (a: T) => string;
   open: (a: T) => void;
   putOn: (a: T) => void;
+  remove?: (a: T) => void;
 }) {
+  const [asking, setAsking] = useState<string | null>(null);
   return (
     <ul className="grid">
       {props.albums.map((a) => (
@@ -29,6 +31,13 @@ function Grid<T extends Album>(props: {
           <button className="quick" onClick={() => props.putOn(a)} aria-label={`Put on ${a.title}`} title="Put it on">
             <Icon name="play" size={20} />
           </button>
+          {props.remove && (
+            <button className={asking === a.id ? "trash sure" : "trash"} onBlur={() => setAsking(null)}
+              aria-label={`Remove ${a.title} from my records`} title="Remove from my records"
+              onClick={() => (asking === a.id ? props.remove!(a) : setAsking(a.id))}>
+              {asking === a.id ? "Remove?" : <Icon name="trash" size={16} />}
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -127,6 +136,13 @@ export function Crate(props: {
       setError(`Couldn't load this artist. (${message(e)})`);
     }
   };
+  const remove = async (a: Album) => {
+    try {
+      setRecords(await api.remove_record(a.id));
+    } catch (e) {
+      setError(`Couldn't remove it. (${message(e)})`);
+    }
+  };
   const putOn = async (a: Album) => {
     setPutting(true);
     await props.putOn(a.id);
@@ -213,7 +229,7 @@ export function Crate(props: {
 
         {view.at === "list" && !searching && (
           shown.length ? (
-            <Grid albums={shown} nowId={nowId} open={openAlbum} putOn={putOn}
+            <Grid albums={shown} nowId={nowId} open={openAlbum} putOn={putOn} remove={remove}
               note={(r) => (r.plays === 1 ? "Played once" : `Played ${r.plays} times`)} />
           ) : (
             <p className="hint">{records.length ? "No records match that filter." : "Every record you put on is saved here, ready to pick again."}</p>
@@ -240,7 +256,7 @@ export function Crate(props: {
               </button>
               {records.some((r) => r.id === view.album.id) && (
                 <button className="quiet" onClick={async () => {
-                  setRecords(await api.remove_record(view.album.id));
+                  await remove(view.album);
                   setView(view.from);
                 }}>
                   Remove from my records

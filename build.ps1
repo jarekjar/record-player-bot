@@ -20,6 +20,8 @@ try {
     Invoke-Step npm.cmd @("run", "build")
 } finally { Pop-Location }
 
+# Keep this PC's user folder out of the paths Rust puts in the exe
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
 Invoke-Step cargo @("build", "--release", "--manifest-path", "src-tauri\Cargo.toml", "--features", "tauri/custom-protocol")
 New-Item -ItemType Directory -Force dist | Out-Null
 Copy-Item "src-tauri\target\release\record-player.exe" "dist\Record Player.exe" -Force

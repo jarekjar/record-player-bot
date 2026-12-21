@@ -4,7 +4,7 @@ A Windows app that streams your turntable, or music from the web, to a Discord v
 
 ![The turntable, the current song, and saved records](docs/main.webp)
 
-Version 1 was a Python app with a React interface. This version is ported to Rust: the audio engine, the Discord bot, and song recognition are all native now, and the window runs on [Tauri](https://tauri.app). The interface is still React, with a new 3D turntable. In a rough side-by-side, the main process went from 1.3 GB of memory to 14 MB. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
+Version 1 was a Python app with a React interface. This version is ported to Rust: the audio engine, the Discord bot, and song recognition are all native now, and the window runs on [Tauri](https://tauri.app). The interface is still React, with a new 3D turntable. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
 
 ## What it does
 
@@ -20,18 +20,54 @@ Version 1 was a Python app with a React interface. This version is ported to Rus
 | --- | --- |
 | ![YouTube playing in the Online tab](docs/online.webp) | ![Dragging an EQ band](docs/eq.webp) |
 
-## Build and run
+## Download
 
-You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools, [CMake](https://cmake.org/download/), and Node 20.19 or newer.
+Get **Record-Player.exe** from the [latest release](https://github.com/jarekjar/record-player-bot/releases/latest). It needs 64-bit Windows 10 or 11.
 
-```powershell
-.\build.ps1
-& ".\dist\Record Player.exe"
-```
+## Install
 
-The app uses `DISCORD_TOKEN` from a `.env` file in this folder. You can also paste a token into the app's settings, which keeps it in Windows Credential Manager.
+There's no installer. Put `Record-Player.exe` anywhere you like and open it. The app isn't code-signed, so Windows may warn you the first time. Choose **More info**, then **Run anyway**.
 
-In the [Discord Developer Portal](https://discord.com/developers/applications), turn on **Message Content Intent** for the bot if you want the chat commands. The rest of the app works without it.
+If the window doesn't open, install Microsoft's [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already has it.
+
+### Connect Discord
+
+The app streams through a Discord bot that you create. It's free, and you only do this once.
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create a **New Application**.
+2. On the **Bot** page, choose **Reset Token** and copy the token. Keep it private, because anyone who has it can control your bot.
+3. On the same page, turn on **Message Content Intent** if you want the chat commands. Everything else works without it.
+4. On the **OAuth2** page, under **URL Generator**, tick **bot**. Then tick **View Channels**, **Send Messages**, **Embed Links**, **Connect**, and **Speak**.
+5. Open the link it generates and add the bot to your server.
+6. In Record Player, click the Discord status at the top, paste the token, and choose **Save and connect**. The token is kept in Windows Credential Manager.
+
+### Optional extras
+
+- [VB-CABLE](https://vb-audio.com/Cable/) for the Online tab. Restart your PC after installing it.
+- [OBS Studio](https://obsproject.com) for the camera.
+
+## Use
+
+**Play a record**
+
+1. Connect your turntable to the PC, through a USB turntable or an audio interface. A turntable without a built-in preamp also needs a phono preamp.
+2. Choose it under **Input**, start a record, and turn **Gain** until the meters move without **Too loud** lighting up.
+3. Search for the album in **Find a record** and click it. With song recognition on, the app can also find it for you.
+4. Choose **Go live**, then pick the server and voice channel. Use **Mute** while you flip the record.
+
+**Play from the web**
+
+1. Open **Online** and pick a site or paste a link.
+2. Play something. The app switches to it by itself.
+3. Go live, or turn on **Listen** to hear it yourself. **Switch back to the turntable** when you're done.
+
+**Shape the sound**
+
+Turn on the **Equalizer** and drag a band. Scroll on it to change its width, and right-click it to remove it.
+
+**Show the turntable on camera**
+
+Turn on **Camera**, then choose **OBS Virtual Camera** as your camera in Discord. Don't minimize the window while it's on.
 
 ## Chat commands
 
@@ -40,6 +76,17 @@ In the [Discord Developer Portal](https://discord.com/developers/applications), 
 | `!spin` | Join your voice channel and stream |
 | `!spin Pink Floyd` | Stream, and pick the record from a list of results |
 | `!nospin` | Stop and leave |
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools, [CMake](https://cmake.org/download/), and Node 20.19 or newer.
+
+```powershell
+.\build.ps1
+& ".\dist\Record Player.exe"
+```
+
+A build can also read `DISCORD_TOKEN` from a `.env` file in this folder.
 
 ## Development
 
@@ -62,7 +109,7 @@ Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.
 
 ## Credits
 
-- [Pioneer PLX-1000 Turntable Ltd. (Remastered)](https://sketchfab.com/3d-models/147cd49228e24746a6a2b3c45440d989) by mateuszkolakowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recoloured, simplified, and split into moving parts.
+- [Pioneer PLX-1000 Turntable Ltd. (Remastered)](https://sketchfab.com/3d-models/147cd49228e24746a6a2b3c45440d989) by mateuszkolakowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recoloured and split into moving parts.
 - [12" Vinyl Record](https://sketchfab.com/3d-models/dd27284e8c1a4622b3a0433c7cc8ee72) by AleixoAlonso, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Label removed and surface changed.
 - Walnut texture and studio lighting from [Poly Haven](https://polyhaven.com), CC0.
 - Audio fingerprinting ported from [shazamio-core](https://github.com/shazamio/shazamio-core) by dotX12, MIT.

@@ -8,6 +8,7 @@ mod catalog;
 mod discord;
 mod dsp;
 mod online;
+mod player;
 mod shazam;
 mod storage;
 mod ui;

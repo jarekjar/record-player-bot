@@ -6,6 +6,7 @@ use crate::catalog::{self, Album, Artist, Song};
 use crate::discord::{Bot, BotState};
 use crate::dsp::{self, Band, MAX_BANDS, octave_bands};
 use crate::online::{Online, Playing};
+use crate::player::Player;
 use crate::shazam;
 use crate::storage::{self, Entry, Records, Settings};
 use anyhow::{Context, Result, bail};
@@ -109,6 +110,7 @@ pub enum Audio {
 /// Everything the window shows, copied out so that drawing never waits for the rest of the app.
 #[derive(Clone, Default, PartialEq)]
 pub struct State {
+    pub player: Player,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub input: Option<String>,
@@ -513,6 +515,7 @@ impl App {
             cable: devices.cable().is_some(),
             inputs: devices.inputs,
             outputs: devices.outputs,
+            player: Player::named(&self.settings.get::<String>("player").unwrap_or_default()),
             input,
             output: self.output(),
             input_error: self.engine.input_error(),
@@ -539,6 +542,10 @@ impl App {
             voice_id: self.settings.get("voiceId"),
             announce_id: self.settings.get("announceId"),
         }
+    }
+
+    pub fn set_player(&self, player: Player) -> Result<()> {
+        self.settings.set("player", player.words().key)
     }
 
     pub fn set_option(&self, key: &str, on: bool) -> Result<()> {

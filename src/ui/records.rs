@@ -472,7 +472,8 @@ impl Crate {
 
         let row = space(ui, 54.0);
         let on = Some(album.id.as_str()) == now;
-        let put = Button::new(if on { "On the platter" } else { "Put it on" }, Look::Primary);
+        let names = cx.state.player.words();
+        let put = Button::new(if on { names.on } else { names.put }, Look::Primary);
         let next = row.left() + put.size(ui).x + 8.0;
         let put = put.enabled(!on && !self.putting);
         if put.show(ui, &theme, Id::unique("put on"), row.min + vec2(0.0, 8.0)).clicked() {
@@ -537,7 +538,7 @@ impl Crate {
                     shadow(&p, spot, 19.0, [0, 4], 12, 150);
                     p.circle_filled(c, if r.hovered() { 21.0 } else { 19.0 }, theme.accent);
                     icon(&p, Icon::Play, c, 20.0, theme.on_accent);
-                    if r.on_hover_text("Put it on").clicked() {
+                    if r.on_hover_text(cx.state.player.words().put).clicked() {
                         *click = Some(Click::PutOn(album.clone()));
                     }
                 }

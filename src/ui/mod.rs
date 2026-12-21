@@ -259,7 +259,7 @@ impl Window {
             painted: None,
             joining: false,
             joined: channel(),
-            platter: platter::Platter::new(&cx, gpu),
+            platter: platter::Platter::new(gpu),
             records: records::Crate::new(),
             deck: deck::Deck::default(),
             sites: sites::Sites::default(),
@@ -319,8 +319,8 @@ impl Window {
             x = text(&p, by, Align2::LEFT_CENTER, "by Jared Nimbus", 14.0, Regular, theme.accent).right() + gap;
         }
 
-        // Turntable or Online
-        let tabs = [("Turntable", Source::Deck), ("Online", Source::Online)];
+        // The player or Online
+        let tabs = [(state.player.words().name, Source::Deck), ("Online", Source::Online)];
         let widths = tabs.map(|(name, source)| {
             let dot = if state.source == source { 14.0 } else { 0.0 };
             layout(&p, name, 14.0, Medium, theme.text).size().x + 28.0 + dot
@@ -351,26 +351,44 @@ impl Window {
 
         // Discord
         let (light, words) = match bot.status {
-            Status::Online => (theme.green, bot.name.clone().unwrap_or_default()),
-            Status::Connecting => (theme.soft, "Connecting to Discord…".into()),
-            Status::Error => (theme.red, "Discord isn't connected".into()),
-            Status::Offline => (theme.soft, "Discord isn't connected".into()),
+            Status::Online => (theme.green, "Discord settings"),
+            Status::Connecting => (theme.soft, "Connecting to Discord…"),
+            Status::Error => (theme.red, "Discord isn't connected"),
+            Status::Offline => (theme.soft, "Discord isn't connected"),
         };
-        let width = layout(&p, &words, 14.0, Regular, theme.soft).size().x + 60.0;
+        let width = layout(&p, words, 14.0, Regular, theme.soft).size().x + 40.0;
         let rect = Rect::from_min_size(pos2(x, y - 16.0), vec2(width, 32.0));
-        let r = press(ui, rect, Id::unique("settings button"), "Settings", true);
-        let ink = if r.hovered() { theme.text } else { theme.soft };
+        let r = press(ui, rect, Id::unique("discord settings"), "Discord settings", true);
         if r.hovered() {
             p.rect_filled(rect, 16.0, theme.raised);
         }
+        let ink = if r.hovered() { theme.text } else { theme.soft };
         p.circle_filled(pos2(x + 14.0, y), 4.0, light);
-        text(&p, pos2(x + 26.0, y), Align2::LEFT_CENTER, &words, 14.0, Regular, ink);
-        icon(&p, Icon::Sliders, pos2(rect.right() - 18.0, y), 16.0, ink);
+        text(&p, pos2(x + 26.0, y), Align2::LEFT_CENTER, words, 14.0, Regular, ink);
         focus_ring(ui, &r, 16.0, &theme);
-        if r.on_hover_text("Settings").clicked() {
-            self.settings.open = true;
+        let hint = bot.name.as_ref().map_or("Discord settings".into(), |n| format!("Discord settings for {n}"));
+        if r.on_hover_text(hint).clicked() {
+            self.settings.open = Some(settings::Page::Discord);
         }
-        x = rect.right() + gap;
+        x = rect.right() + if narrow { 2.0 } else { 6.0 };
+
+        // Everything else
+        let width = if narrow { 42.0 } else { layout(&p, "Settings", 14.0, Regular, theme.soft).size().x + 50.0 };
+        let rect = Rect::from_min_size(pos2(x, y - 16.0), vec2(width, 32.0));
+        let r = press(ui, rect, Id::unique("settings button"), "Settings", true);
+        if r.hovered() {
+            p.rect_filled(rect, 16.0, theme.raised);
+        }
+        let ink = if r.hovered() { theme.text } else { theme.soft };
+        icon(&p, Icon::Sliders, pos2(x + 21.0, y), 16.0, ink);
+        if !narrow {
+            text(&p, pos2(x + 38.0, y), Align2::LEFT_CENTER, "Settings", 14.0, Regular, ink);
+        }
+        focus_ring(ui, &r, 16.0, &theme);
+        if r.on_hover_text("Song recognition and camera").clicked() {
+            self.settings.open = Some(settings::Page::General);
+        }
+        x = rect.right() + if narrow { 2.0 } else { 6.0 };
 
         // Camera
         let words = if state.camera { "Camera on" } else { "Camera" };
@@ -424,7 +442,7 @@ impl Window {
         }
         x -= 14.0 + toggle_width(ui, "Mute");
         let mute = toggle(ui, &theme, Id::unique("mute"), pos2(x, y), "Mute", bot.muted);
-        if mute.on_hover_text("Silence the stream while you flip the record").clicked() {
+        if mute.on_hover_text("Silence the stream for a moment").clicked() {
             let muted = !bot.muted;
             self.cx.later(move |app| {
                 app.set_muted(muted);
@@ -544,6 +562,7 @@ impl eframe::App for Window {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.cx.state = self.latest.lock().clone();
         (self.cx.now, self.cx.dt) = ui.input(|i| (i.time, i.stable_dt.min(0.1)));
+        self.cx.art.player = self.cx.state.player;
         self.cx.art.tidy(self.cx.now);
         for result in self.results.try_iter() {
             self.toast = result.err().map(|e| (e.to_string(), true)).or(self.toast.take().filter(|t| !t.1));

@@ -1,4 +1,4 @@
-//! The turntable and the record that's on it.
+//! The turntable, or what replaces it, and the record that's on it.
 
 use super::{Channel, Cx};
 use super::art::{self, Cover};
@@ -8,6 +8,7 @@ use super::theme::fade;
 use super::widgets::*;
 use crate::app::Source;
 use crate::catalog::{Album, Track};
+use crate::player::Player;
 use eframe::egui_wgpu::RenderState;
 use egui::{Align2, Color32, CursorIcon, Id, Painter, Pos2, Rect, Sense, Ui, WidgetInfo, pos2, vec2};
 use image::RgbaImage;
@@ -66,6 +67,9 @@ pub fn tracks(ui: &mut Ui, cx: &Cx, album: &Album, playing: Option<usize>, follo
 }
 
 pub struct Platter {
+    gpu: Option<RenderState>,
+    /// The player that's showing or on its way.
+    player: Player,
     stage: Option<Stage>,
     loading: Option<Receiver<anyhow::Result<Stage>>>,
     failed: bool,
@@ -87,19 +91,12 @@ pub struct Platter {
 }
 
 impl Platter {
-    pub fn new(cx: &Cx, gpu: Option<RenderState>) -> Self {
-        let loading = gpu.map(|gpu| {
-            let (send, receive) = channel();
-            let ctx = cx.ctx.clone();
-            std::thread::spawn(move || {
-                let _ = send.send(Stage::load(gpu));
-                ctx.request_repaint();
-            });
-            receive
-        });
+    pub fn new(gpu: Option<RenderState>) -> Self {
         Self {
-            failed: loading.is_none(),
-            loading,
+            gpu,
+            player: Player::default(),
+            loading: None,
+            failed: false,
             stage: None,
             view: [0.0; 2],
             from: [0.0; 2],
@@ -113,6 +110,19 @@ impl Platter {
             shown_track: None,
             look_for: None,
         }
+    }
+
+    /// Gets a player ready while the last one stays in view.
+    fn load(&mut self, cx: &Cx, player: Player) {
+        self.player = player;
+        let Some(gpu) = self.gpu.clone() else { return self.failed = true };
+        let (send, receive) = channel();
+        let ctx = cx.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = send.send(Stage::load(gpu, player));
+            ctx.request_repaint();
+        });
+        (self.loading, self.failed) = (Some(receive), false);
     }
 
     /// Prepares the paper label for the record that's on.
@@ -153,14 +163,20 @@ impl Platter {
         if id != self.album {
             (self.album, self.arrived, self.shown_track) = (id.clone(), cx.now, None);
         }
+        if state.player != self.player || (self.stage.is_none() && self.loading.is_none() && !self.failed) {
+            self.load(cx, state.player);
+        }
         if let Some(loaded) = self.loading.as_ref().and_then(|l| l.try_recv().ok()) {
             self.loading = None;
             self.since = cx.now;
             match loaded {
-                Ok(stage) => self.stage = Some(stage),
+                Ok(stage) => {
+                    self.stage = Some(stage);
+                    (self.label, self.view) = (None, [0.0; 2]);
+                }
                 Err(e) => {
-                    log::error!("3D turntable: {e:#}");
-                    self.failed = true;
+                    log::error!("3D {}: {e:#}", self.player.words().name);
+                    (self.stage, self.failed) = (None, true);
                 }
             }
         }
@@ -175,6 +191,7 @@ impl Platter {
         let passed = self.started.as_ref().map_or(0.0, |(_, at)| at.elapsed().as_secs_f64());
         let progress = if spinning { ((before + passed) / side).min(1.0) as f32 } else { 0.0 };
 
+        let names = state.player.words();
         let p = ui.painter().with_clip_rect(area);
         let glow = cx.theme.glow;
         gradient(&p, area, 28, 28, |u, v| {
@@ -191,7 +208,7 @@ impl Platter {
         let deck = ui.interact(area, Id::unique("deck view"), Sense::click_and_drag());
         deck.widget_info(|| {
             let on = album.map_or("no record", |a| &a.title);
-            WidgetInfo::labeled(egui::Role::Image, true, format!("Turntable, {on}"))
+            WidgetInfo::labeled(egui::Role::Image, true, format!("{}, {on}", names.name))
         });
         if deck.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) {
             self.from = self.view;
@@ -211,6 +228,8 @@ impl Platter {
 
         let mut moving = false;
         if let Some(stage) = &mut self.stage {
+            let level = cx.app.levels().map_or(f32::MIN, |l| l.rms[0].max(l.rms[1]));
+            stage.hear(level, state.track.filter(|_| spinning), passed);
             stage.set(stage::Look { key: id, spinning, gaps, accent: cx.theme.accent });
             stage.turn(self.view);
             let sharp = cx.ctx.pixels_per_point().max(1.5);
@@ -223,15 +242,20 @@ impl Platter {
             }
             moving |= stage.moving();
         } else if self.failed {
-            let words = "The 3D turntable couldn't start on this graphics card. Everything else still works.";
+            let words = format!("{} couldn't start in 3D on this graphics card. Everything else still works.", names.name);
             let at = area.left_bottom() + vec2(24.0, -28.0);
-            line(&p, at, words, 13.0, Regular, cx.theme.problem, area.width() - width - 80.0);
+            line(&p, at, &words, 13.0, Regular, cx.theme.problem, area.width() - width - 80.0);
         }
 
         // Shade under the words, so they read on the wood.
         let bg = cx.theme.bg;
         let shade = Rect::from_min_max(pos2(area.right() - area.width() * 0.52, area.top()), area.max);
         gradient(&p, shade, 20, 1, |u, _| fade(bg, 0.88 * (u / 0.45).min(1.0)));
+        let spot = Rect::from_min_size(area.min + vec2(20.0, 16.0), vec2(150.0, 34.0));
+        let options = Player::ALL.map(|p| p.words().name.to_owned());
+        if let Some(i) = select(ui, &cx.theme, Id::unique("player"), spot, "Player", names.name, &options) {
+            cx.later(move |app| app.set_player(Player::ALL[i]));
+        }
         moving | self.words(ui, cx, words)
     }
 
@@ -245,6 +269,7 @@ impl Platter {
         let width = area.width();
         let mut moving = false;
         let song = state.song.as_ref();
+        let names = state.player.words();
 
         if let Some(album) = &state.now {
             let into = ((cx.now - self.arrived) / 0.5).clamp(0.0, 1.0) as f32;
@@ -286,7 +311,7 @@ impl Platter {
                 y = rect.bottom() + 6.0;
             }
             y += 10.0;
-            let off = Button::new("Take it off", Look::Quiet);
+            let off = Button::new(names.take, Look::Quiet);
             let next = left + off.size(ui).x + 8.0;
             if off.show(ui, &theme, Id::unique("take off"), pos2(left, y)).clicked() {
                 cx.act(|app| async move { app.take_off().await });
@@ -298,8 +323,8 @@ impl Platter {
             }
             y += 36.0;
         } else {
-            y = put(&p, pos2(left, y), "Nothing on the platter", 32.0, Display, theme.text, width, 1.08) + 6.0;
-            let hint = "Find a record and put it on. You can also go live without one.";
+            y = put(&p, pos2(left, y), names.empty, 32.0, Display, theme.text, width, 1.08) + 6.0;
+            let hint = "Find a record to play. You can also go live without one.";
             y = put(&p, pos2(left, y), hint, 17.0, Regular, theme.soft, width, 1.4);
         }
 

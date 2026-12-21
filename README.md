@@ -4,17 +4,22 @@ A Windows app that streams your turntable, or music from the web, to a Discord v
 
 ![The turntable, the current song, and saved records](docs/main.webp)
 
-Version 1 was a Python app with a React interface. Version 2 is written in Rust. Since 2.1 that includes the window, which is drawn with [egui](https://github.com/emilk/egui) and has a 3D turntable. A browser (WebView2) starts only when you open a site in the Online tab. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
+Version 1 was a Python app with a React interface. Version 2 is written in Rust. Since 2.1 that includes the window, which is drawn with [egui](https://github.com/emilk/egui) and has a 3D turntable. Version 2.2 adds a Walkman, a CD player, and a boombox. A browser (WebView2) starts only when you open a site in the Online tab. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
 
 ## What it does
 
 - **Find a record.** Search artists and albums, pick the right one from the covers, and put it on. Every record you play is saved in My records. If song recognition picks the wrong one, **Wrong record** removes it and stops it from being picked again.
+- **Four players.** Watch your record on a turntable, a Walkman, a CD player, or a boombox, from the menu above it. The album cover goes on the label, the tape, or the disc. It only changes the look, not the sound.
 - **Go live.** Pick a server and voice channel, and optionally a text channel to post records in.
 - **Song recognition.** Shazam names the current song, highlights it in the tracklist, and sets it as the bot's status. When a different record starts playing, the app finds it and changes the cover.
 - **Online.** Play YouTube, SoundCloud, Spotify, Bandcamp, or any other site inside the app. The sound goes through a virtual audio cable to the EQ and Discord. Needs [VB-CABLE](https://vb-audio.com/Cable/), which is free. Some sites need you to sign in first.
 - **Sound.** Choose the input, set the gain, filter out rumble, and shape the EQ over a live spectrum. It has up to 16 bands. Drag one to any frequency, or make it a shelf or a cut. VU meters show the level, and a limiter stops clipping.
 - **Camera.** Show the app window as a webcam in Discord or any other app. Needs [OBS Studio](https://obsproject.com), which provides the virtual camera. OBS doesn't have to be running.
 - **Live listen.** Hear exactly what Discord hears on any output on your PC.
+
+| Walkman | CD player | Boombox |
+| --- | --- | --- |
+| ![A tape in the Walkman](docs/walkman.webp) | ![A disc in the CD player](docs/cd.webp) | ![A tape in the boombox](docs/boombox.webp) |
 
 | Online | Equalizer |
 | --- | --- |
@@ -39,7 +44,7 @@ The app streams through a Discord bot that you create. It's free, and you only d
 3. On the same page, turn on **Message Content Intent** if you want the chat commands. Everything else works without it.
 4. On the **OAuth2** page, under **URL Generator**, tick **bot**. Then tick **View Channels**, **Send Messages**, **Embed Links**, **Connect**, and **Speak**.
 5. Open the link it generates and add the bot to your server.
-6. In Record Player, click the Discord status at the top, paste the token, and choose **Save and connect**. The token is kept in Windows Credential Manager.
+6. In Record Player, choose **Discord settings** at the top, paste the token, and choose **Save and connect**. The token is kept in Windows Credential Manager.
 
 ### Optional extras
 
@@ -100,9 +105,9 @@ Set `RECORDPLAYER_HOME` to another folder to run a separate copy with its own se
 | Path | Contents |
 | --- | --- |
 | `src/` | Audio engine, Discord bot, catalog (Deezer), song recognition (Shazam), online player, camera |
-| `src/ui/` | The window, with the 3D turntable in `stage.rs` and `stage.wgsl` |
-| `assets/` | Turntable model, textures, and font |
-| `tools/` | Script that packs the turntable model |
+| `src/ui/` | The window, with the 3D players in `stage.rs` and `stage.wgsl` |
+| `assets/` | Player models, textures, and font |
+| `tools/` | Scripts that pack the models |
 | `bot.py` | The original Python console bot. Needs ffmpeg and `requirements.txt` |
 
 Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.
@@ -111,6 +116,8 @@ Settings, saved records, and `app.log` are in `%APPDATA%\RecordPlayer`.
 
 - [Pioneer PLX-1000 Turntable Ltd. (Remastered)](https://sketchfab.com/3d-models/147cd49228e24746a6a2b3c45440d989) by mateuszkolakowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recoloured and split into moving parts.
 - [12" Vinyl Record](https://sketchfab.com/3d-models/dd27284e8c1a4622b3a0433c7cc8ee72) by AleixoAlonso, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Label removed and surface changed.
+- [Discman D150](https://sketchfab.com/3d-models/6914d1e81eeb4377b61af0e5321ede5b) by mittelwerk, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recoloured, with a disc and a working display.
+- [Portable Cassette Player](https://polyhaven.com/a/portable_cassette_player) by Mateusz Sadek and [Boombox](https://polyhaven.com/a/boombox) by Thomas Paul Mouilleron, from Poly Haven, CC0.
 - Walnut texture and studio lighting from [Poly Haven](https://polyhaven.com), CC0.
 - [Archivo](https://github.com/Omnibus-Type/Archivo) font by Omnibus-Type, SIL Open Font License.
 - Audio fingerprinting ported from [shazamio-core](https://github.com/shazamio/shazamio-core) by dotX12, MIT.

@@ -499,3 +499,47 @@ pub fn text_box(
         .min_size(rect.size());
     ui.put(rect, edit)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton, RawInput};
+
+    #[test]
+    fn a_menu_over_a_draggable_view_opens_and_picks() {
+        let ctx = egui::Context::default();
+        crate::ui::theme::install_fonts(&ctx);
+        let theme = Theme::new(Default::default());
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 600.0));
+        let menu = Rect::from_min_size(pos2(20.0, 16.0), vec2(150.0, 34.0));
+        let options = ["One", "Two", "Three"].map(String::from);
+        let (mut shown, mut time) = (0, 0.0);
+        let mut frame = |events: Vec<Event>| {
+            time += 0.05;
+            let input = RawInput { screen_rect: Some(area), time: Some(time), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                ui.interact(area, Id::unique("view"), Sense::click_and_drag());
+                let picked = select(ui, &theme, Id::unique("menu"), menu, "Menu", &options[shown], &options);
+                shown = picked.unwrap_or(shown);
+            });
+            out.textures_delta.clear();
+            shown
+        };
+        let click = |pos, pressed| {
+            let button = PointerButton::Primary;
+            vec![Event::PointerButton { pos, button, pressed, modifiers: Default::default() }]
+        };
+        for (y, want) in [(105.0, 1), (137.0, 2), (73.0, 0), (105.0, 1)] {
+            for pos in [menu.center(), pos2(60.0, y)] {
+                frame(vec![Event::PointerMoved(pos)]);
+                frame(vec![]);
+                frame(click(pos, true));
+                frame(click(pos, false));
+                for _ in 0..4 {
+                    frame(vec![]);
+                }
+            }
+            assert_eq!(frame(vec![]), want);
+        }
+    }
+}

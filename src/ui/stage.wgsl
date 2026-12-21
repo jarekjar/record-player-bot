@@ -1,8 +1,6 @@
 const PI = 3.14159265;
 const RANGE = 0.4; // metres either side of the middle, as packed by tools/bake-deck.mjs
 const SPINDLE = vec2f(-0.0454, -0.0005);
-const KEY_AT = vec3f(-0.55, 0.95, -0.35);
-const RIM_AT = vec3f(0.75, 0.45, -0.65);
 const AIM = vec3f(0.0, 0.08, 0.0);
 const ENV_LEVELS = 5.0;
 const ENV_LIGHT = 0.55;
@@ -12,7 +10,10 @@ struct Globals {
     shadow: mat4x4f,
     eye: vec4f,
     accent: vec4f,
-    parts: array<mat4x4f, 5>,
+    key: vec4f, // and how far round the studio is turned
+    rim: vec4f,
+    lit: vec4u, // the bars of a display: the first digit, then the other four
+    parts: array<mat4x4f, 8>,
 }
 
 struct Material {
@@ -21,11 +22,11 @@ struct Material {
     metal: f32,
     rough: f32,
     bump: f32,
-    kind: u32, // 0 plain, 1 vinyl, 2 table, 3 contact shadow
+    kind: u32, // 0 plain, 1 vinyl, 2 table, 3 contact shadow, 4 full of holes, 5 glass, 6 a display
     coat: f32,
     coat_rough: f32,
     specular: f32,
-    pad: f32,
+    rainbow: f32,
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -75,8 +76,8 @@ fn direction_uv(d: vec3f) -> vec2f {
 
 /// Turns the studio so its lamps catch the deck from behind.
 fn studio(d: vec3f) -> vec2f {
-    let c = cos(2.2);
-    let s = sin(2.2);
+    let c = cos(g.key.w);
+    let s = sin(g.key.w);
     return direction_uv(vec3f(c * d.x - s * d.z, d.y, s * d.x + c * d.z));
 }
 
@@ -152,9 +153,20 @@ fn grooves(at: vec3f, eye: vec3f) -> vec3f {
     let cut = 0.86 + 0.09 * sin(radius * 900.0) * (1.0 - smoothstep(0.0012, 0.0035, px))
         + 0.08 * sin(radius * 2900.0 + 1.0) * (1.0 - smoothstep(0.0004, 0.0011, px));
     let side = vec3f(1.1, 0.5, 0.15);
-    let warm = 0.20 * streak(at, along, eye, KEY_AT, 260.0) + 0.07 * streak(at, along, eye, KEY_AT, 24.0);
+    let warm = 0.20 * streak(at, along, eye, g.key.xyz, 260.0) + 0.07 * streak(at, along, eye, g.key.xyz, 24.0);
     let tinted = 0.16 * streak(at, along, eye, side, 160.0) + 0.05 * streak(at, along, eye, side, 18.0);
     return cut * (vec3f(1.0, 0.95, 0.88) * warm + mix(vec3f(1.0), g.accent.rgb, 0.7) * tinted);
+}
+
+/// A CD's tracks split light into its colours, along a line through the middle for each lamp.
+fn rainbow(at: vec3f, eye: vec3f, light: vec3f) -> vec3f {
+    let r = normalize(vec3f(at.x, 0.0, at.z + 0.007));
+    let along = vec3f(-r.z, 0.0, r.x);
+    let h = normalize(light - at) + eye;
+    let t = dot(along, h);
+    let order = abs(dot(r, h)) * 2.6;
+    let hue = 0.5 + 0.5 * cos(2.0 * PI * (order + vec3f(0.0, 0.33, 0.67)));
+    return hue * exp(-t * t * 14.0);
 }
 
 /// ACES film colours, then sRGB.
@@ -198,7 +210,8 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let uneven = max(max(turn.x, turn.y), turn.z);
     let rough = min(max(m.rough * wear.r, 0.0525) + uneven, 1.0);
     let metal = m.metal * wear.g;
-    let color = m.color.rgb * textureSample(paint, smooth_sampler, uv).rgb;
+    let skin = textureSample(paint, smooth_sampler, uv);
+    let color = m.color.rgb * skin.rgb;
     let shine = grooves(in.at, eye);
 
     if m.kind == 3u {
@@ -208,7 +221,29 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4f {
         return vec4f(0.0, 0.0, 0.0, 0.85 * clamp(edge.x * edge.y, 0.0, 1.0));
     }
 
-    let body = color * (1.0 - metal);
+    if m.kind == 4u {
+        // Sharpened to a pixel, and smoothed by the samples in it.
+        alpha = clamp((skin.a - 0.5) / max(fwidth(skin.a), 0.001) + 0.5, 0.0, 1.0);
+        if alpha <= 0.0 {
+            discard;
+        }
+    }
+    if m.kind == 6u {
+        let bar = u32(in.uv.x + 0.5);
+        var on = g.lit.x >> (bar % 32u);
+        if bar >= 7u {
+            on = g.lit.y >> (bar - 7u);
+        }
+        if (on & 1u) == 0u {
+            discard;
+        }
+    }
+
+    var body = color * (1.0 - metal);
+    if m.kind == 5u {
+        body *= m.color.a;
+        alpha = m.color.a;
+    }
     let f0 = mix(vec3f(0.04 * m.specular), color, metal);
     let f90 = mix(m.specular, 1.0, metal);
     let nv = clamp(dot(n, eye), 0.0, 1.0);
@@ -220,8 +255,8 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     var coat = reflection(reflect(-eye, flat_n), coat_rough) * env_brdf(vec3f(0.04), 1.0, coat_rough, coat_nv);
 
     var lamps = array<Lamp, 2>(
-        lamp(in.at, KEY_AT, vec3f(1.0, 0.8796, 0.7454) * 4.2, 2.6, 0.75, 1.0),
-        lamp(in.at, RIM_AT, g.accent.rgb * 3.0, 2.5, 0.7, 0.9),
+        lamp(in.at, g.key.xyz, vec3f(1.0, 0.8796, 0.7454) * 4.2, 2.6, 0.75, 1.0),
+        lamp(in.at, g.rim.xyz, g.accent.rgb * 3.0, 2.5, 0.7, 0.9),
     );
     lamps[0].light *= shade(in.at, flat_n, in.clip);
     for (var i = 0; i < 2; i++) {
@@ -236,6 +271,11 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     }
     let through = 1.0 - m.coat * (0.04 + 0.96 * pow(1.0 - coat_nv, 5.0));
     light = light * through + coat * m.coat;
+    light += m.rainbow * (rainbow(in.at, eye, g.key.xyz) * 0.5 + rainbow(in.at, eye, vec3f(1.1, 0.5, 0.15)) * 0.35
+        + rainbow(in.at, eye, vec3f(0.2, 0.9, -1.0)) * 0.35);
+    if m.kind == 4u || m.kind == 5u {
+        return vec4f(film(light), alpha);
+    }
     return vec4f(film(light) * alpha, alpha);
 }
 

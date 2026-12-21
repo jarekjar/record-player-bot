@@ -1,4 +1,4 @@
-//! The settings box.
+//! The settings boxes: one for Discord, and one for everything else.
 
 use super::Cx;
 use super::widgets::*;
@@ -6,12 +6,19 @@ use crate::discord::Status;
 use egui::{Color32, Id, Key, Sense, Stroke, StrokeKind, Ui, vec2};
 
 const CREDITS: &str = "Turntable: “Pioneer PLX-1000 Turntable Ltd. (Remastered)” by mateuszkolakowski. Record: \
-    “12\" Vinyl Record” by AleixoAlonso. Both from Sketchfab, CC BY 4.0, modified. Wood and lighting from Poly \
-    Haven, CC0. Font: Archivo by Omnibus-Type, OFL.";
+    “12\" Vinyl Record” by AleixoAlonso. CD player: “Discman D150” by mittelwerk. All from Sketchfab, CC BY 4.0, \
+    modified. Walkman by Mateusz Sadek, boombox by Thomas Paul Mouilleron, wood and lighting: from Poly Haven, CC0. \
+    Font: Archivo by Omnibus-Type, OFL.";
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Page {
+    Discord,
+    General,
+}
 
 #[derive(Default)]
 pub struct Settings {
-    pub open: bool,
+    pub open: Option<Page>,
     token: String,
 }
 
@@ -37,9 +44,7 @@ fn button(ui: &mut Ui, cx: &Cx, b: Button) -> bool {
 
 impl Settings {
     pub fn show(&mut self, cx: &Cx) {
-        if !self.open {
-            return;
-        }
+        let Some(page) = self.open else { return };
         let theme = cx.theme;
         let frame = egui::Frame::new()
             .fill(theme.bg)
@@ -52,16 +57,26 @@ impl Settings {
         let mut done = false;
         let shown = modal.show(&cx.ctx, |ui| {
             ui.set_width(432.0);
-            egui::ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).show(ui, |ui| done = self.contents(ui, cx));
+            egui::ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).show(ui, |ui| {
+                match page {
+                    Page::Discord => self.discord(ui, cx),
+                    Page::General => general(ui, cx),
+                }
+                ui.add_space(16.0);
+                done = button(ui, cx, Button::new("Done", Look::Quiet));
+                if page == Page::General {
+                    ui.add_space(16.0);
+                    say(ui, CREDITS, 12.0, Regular, theme.soft);
+                }
+            });
         });
         if done || shown.should_close() {
-            self.open = false;
+            self.open = None;
             self.token.clear();
         }
     }
 
-    /// Returns whether it's time to close.
-    fn contents(&mut self, ui: &mut Ui, cx: &Cx) -> bool {
+    fn discord(&mut self, ui: &mut Ui, cx: &Cx) {
         let (theme, state) = (cx.theme, &cx.state);
         let bot = &state.bot;
         say(ui, "Discord", 22.0, Bold, theme.text);
@@ -99,32 +114,31 @@ impl Settings {
                 cx.act(|app| async move { app.reconnect().await });
             }
         });
-
         ui.add_space(20.0);
-        say(ui, "Song recognition", 22.0, Bold, theme.text);
-        let words = "While a record plays, the app sends audio fingerprints to Shazam to find out which song it is.";
-        say(ui, words, 14.0, Regular, theme.text);
+        say(ui, "Posts", 22.0, Bold, theme.text);
         ui.add_space(6.0);
-        option(ui, cx, "songId", "Recognize songs", state.song_id);
-        if state.song_id {
-            let words = "Change the record when a different one is playing";
-            option(ui, cx, "autoRecord", words, state.auto_record);
-            let words = "Start a new post for each song instead of updating the last one";
-            option(ui, cx, "postSongs", words, state.post_songs);
-        }
-
-        ui.add_space(20.0);
-        say(ui, "Camera", 22.0, Bold, theme.text);
-        let words = "Discord mirrors your own preview. Everyone else sees it the right way round, so only flip it if \
-            they say it's backwards.";
-        say(ui, words, 14.0, Regular, theme.text);
-        ui.add_space(6.0);
-        option(ui, cx, "flipCamera", "Flip the picture", state.flip_camera);
-
-        ui.add_space(16.0);
-        let done = button(ui, cx, Button::new("Done", Look::Quiet));
-        ui.add_space(16.0);
-        say(ui, CREDITS, 12.0, Regular, theme.soft);
-        done
+        let words = "Start a new post for each song instead of updating the last one";
+        option(ui, cx, "postSongs", words, state.post_songs);
     }
+}
+
+fn general(ui: &mut Ui, cx: &Cx) {
+    let (theme, state) = (cx.theme, &cx.state);
+    say(ui, "Song recognition", 22.0, Bold, theme.text);
+    let words = "While a record plays, the app sends audio fingerprints to Shazam to find out which song it is.";
+    say(ui, words, 14.0, Regular, theme.text);
+    ui.add_space(6.0);
+    option(ui, cx, "songId", "Recognize songs", state.song_id);
+    if state.song_id {
+        let words = "Change the record when a different one is playing";
+        option(ui, cx, "autoRecord", words, state.auto_record);
+    }
+
+    ui.add_space(20.0);
+    say(ui, "Camera", 22.0, Bold, theme.text);
+    let words = "Discord mirrors your own preview. Everyone else sees it the right way round, so only flip it if \
+        they say it's backwards.";
+    say(ui, words, 14.0, Regular, theme.text);
+    ui.add_space(6.0);
+    option(ui, cx, "flipCamera", "Flip the picture", state.flip_camera);
 }

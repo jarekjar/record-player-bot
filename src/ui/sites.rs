@@ -177,6 +177,7 @@ impl Sites {
         }
 
         // Where the sound goes, at the bottom. Measured last time, drawn from there this time.
+        let the = state.player.words().the;
         let id = Id::unique("route height");
         let height: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(200.0);
         let top = (area.bottom() - height).max(y);
@@ -191,7 +192,7 @@ impl Sites {
                 cx.later(|app| app.refresh());
             }
         } else if state.source == Source::Deck {
-            say(&mut y, "The turntable is the current source.", 14.0, Regular, theme.soft);
+            say(&mut y, &format!("{} is the current source.", the.replacen('t', "T", 1)), 14.0, Regular, theme.soft);
             if press(ui, &mut y, Button::new("Switch to online", Look::Primary)) {
                 cx.act(|app| async move { app.set_source(Source::Online).await });
             }
@@ -200,7 +201,7 @@ impl Sites {
                 let words = "You won't hear anything until you turn on Listen or go live.";
                 say(&mut y, words, 13.0, Regular, theme.problem);
             }
-            if press(ui, &mut y, Button::new("Switch back to the turntable", Look::Quiet)) {
+            if press(ui, &mut y, Button::new(&format!("Switch back to {the}"), Look::Quiet)) {
                 cx.act(|app| async move { app.set_source(Source::Deck).await });
             }
         }

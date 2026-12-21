@@ -3,6 +3,7 @@
 use super::theme::{LABEL_FONT, Theme};
 use super::widgets::*;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+use crate::player::Player;
 use anyhow::{Context, Result, bail};
 use egui::{Align2, Color32, ColorImage, Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle, Vec2, pos2, vec2};
 use image::{RgbaImage, imageops};
@@ -46,6 +47,8 @@ enum Slot {
 type Key = (String, u32);
 
 pub struct Art {
+    /// What the records are played on.
+    pub player: Player,
     ctx: egui::Context,
     rt: tokio::runtime::Handle,
     slots: HashMap<Key, (Slot, f64)>,
@@ -65,7 +68,7 @@ impl Art {
         let smooth = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..Default::default() };
         let vinyl = ctx.load_texture("vinyl", to_egui(&vinyl), smooth);
         let (send, receive) = channel();
-        Ok(Self { ctx, rt, slots: HashMap::new(), send, receive, few: Arc::new(Semaphore::new(6)), vinyl })
+        Ok(Self { ctx, rt, slots: HashMap::new(), send, receive, few: Arc::new(Semaphore::new(6)), vinyl, player: Player::default() })
     }
 
     /// Takes in what has arrived, and lets go of what hasn't been seen for a while.
@@ -114,22 +117,39 @@ impl Art {
         if let Slot::Ready(texture) = slot { Some(texture.clone()) } else { None }
     }
 
-    /// A cover as a cardboard sleeve with its record peeking out. `out` slides them apart, from 0 to 1.
+    /// A cover as a cardboard sleeve with its record or CD peeking out. `out` slides them apart, from 0 to 1.
     pub fn sleeve(&mut self, p: &Painter, theme: &Theme, rect: Rect, cover: &Cover, out: f32) {
         let side = rect.height();
         let texture = self.get(cover.address, side);
         let whole = |t: &TextureHandle| cover_uv(t.resolution_vec2(), Vec2::splat(1.0));
 
+        let hole = Color32::from_rgb(8, 8, 10);
         let disc = Rect::from_min_size(rect.min + vec2(rect.width() * cover.peek, side * 0.02), Vec2::splat(side * 0.96));
         let disc = disc.translate(vec2(disc.width() * 0.07 * out, 0.0));
-        shadow(p, disc, side * 0.48, [0, 4], 12, 150);
-        picture(p, disc, 0.0, self.vinyl.id(), ALL);
-        let label = Rect::from_center_size(disc.center(), disc.size() * 0.332);
-        match &texture {
-            Some(t) => picture(p, label, label.width() / 2.0, t.id(), whole(t)),
-            None => drop(p.circle_filled(label.center(), label.width() / 2.0, theme.accent)),
+        let print = |part: f32| {
+            let label = Rect::from_center_size(disc.center(), disc.size() * part);
+            match &texture {
+                Some(t) => picture(p, label, label.width() / 2.0, t.id(), whole(t)),
+                None => drop(p.circle_filled(label.center(), label.width() / 2.0, theme.accent)),
+            }
+        };
+        match self.player {
+            Player::Turntable => {
+                shadow(p, disc, side * 0.48, [0, 4], 12, 150);
+                picture(p, disc, 0.0, self.vinyl.id(), ALL);
+                print(0.332);
+                p.circle_filled(disc.center(), disc.width() * 0.01 + 0.5, hole);
+            }
+            Player::Cd => {
+                let silver = Color32::from_rgb(0xc4, 0xc8, 0xcf);
+                shadow(p, disc, side * 0.48, [0, 4], 12, 150);
+                p.circle_filled(disc.center(), disc.width() / 2.0, silver);
+                print(0.97);
+                p.circle_filled(disc.center(), disc.width() * 0.17, silver);
+                p.circle_filled(disc.center(), disc.width() * 0.065, hole);
+            }
+            Player::Walkman | Player::Boombox => {}
         }
-        p.circle_filled(label.center(), label.width() * 0.03 + 0.5, Color32::from_rgb(8, 8, 10));
 
         let card = Rect::from_min_size(rect.min - vec2(side * 0.02 * out, 0.0), Vec2::splat(side));
         shadow(p, card, 2.0, [3, 3], 12, 150);
@@ -168,7 +188,7 @@ pub struct Cover<'a> {
     pub peek: f32,
 }
 
-const LABEL: u32 = 512;
+const LABEL: u32 = 1024;
 
 /// The picture on a paper label: the cover, filling a square.
 pub fn cover_label(cover: &RgbaImage) -> RgbaImage {
@@ -183,7 +203,7 @@ pub fn plain_label(title: &str, artist: &str, paper: Color32) -> RgbaImage {
     let [r, g, b, _] = paper.to_array();
     let mut label = RgbaImage::from_pixel(LABEL, LABEL, image::Rgba([r, g, b, 255]));
     let Ok(font) = FontRef::try_from_slice(LABEL_FONT) else { return label };
-    for (words, middle, size, most) in [(title, 0.25, 46.0, 0.68), (artist, 0.76, 32.0, 0.6)] {
+    for (words, middle, size, most) in [(title, 0.25, 92.0, 0.68), (artist, 0.76, 64.0, 0.6)] {
         let width = |size: f32| {
             let f = font.as_scaled(PxScale::from(size));
             words.chars().map(|c| f.h_advance(f.glyph_id(c))).sum::<f32>()

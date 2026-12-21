@@ -4,7 +4,7 @@ A Windows app that streams your turntable, or music from the web, to a Discord v
 
 ![The turntable, the current song, and saved records](docs/main.webp)
 
-Version 1 was a Python app with a React interface. Version 2 is written in Rust. Since 2.1 that includes the window, which is drawn with [egui](https://github.com/emilk/egui) and has a 3D turntable. Version 2.2 adds a Walkman, a CD player, and a boombox. A browser (WebView2) starts only when you open a site in the Online tab. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
+Version 1 was a Python app with a React interface. Version 2 is written in Rust. Since 2.1 that includes the window, which is drawn with [egui](https://github.com/emilk/egui) and has a 3D turntable. Version 2.2 adds a Walkman, a CD player, and a boombox. Version 2.3 adds a switch that turns the 3D view off, which holds it as a still picture and uses far less GPU. A browser (WebView2) starts only when you open a site in the Online tab. The Python version is on the [`desktop-ui`](https://github.com/jarekjar/record-player-bot/tree/desktop-ui) branch.
 
 ## What it does
 

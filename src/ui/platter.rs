@@ -163,7 +163,10 @@ impl Platter {
         if id != self.album {
             (self.album, self.arrived, self.shown_track) = (id.clone(), cx.now, None);
         }
-        if state.player != self.player || (self.stage.is_none() && self.loading.is_none() && !self.failed) {
+        let live = state.three_d;
+        if live
+            && (state.player != self.player || (self.stage.is_none() && self.loading.is_none() && !self.failed))
+        {
             self.load(cx, state.player);
         }
         if let Some(loaded) = self.loading.as_ref().and_then(|l| l.try_recv().ok()) {
@@ -180,7 +183,9 @@ impl Platter {
                 }
             }
         }
-        self.relabel(cx, album);
+        if live {
+            self.relabel(cx, album);
+        }
 
         let spinning = state.source == Source::Deck && (album.is_some() || state.bot.since.is_some() || state.monitor);
         let (side, before, gaps) = side_of(album.map_or(&[], |a| &a.tracks), state.track);
@@ -227,7 +232,12 @@ impl Platter {
         });
 
         let mut moving = false;
-        if let Some(stage) = &mut self.stage {
+        if !live {
+            let at = pos2((area.left() + words.left()) / 2.0, area.center().y);
+            text(&p, at, Align2::CENTER_CENTER, "3D is off", 18.0, Medium, cx.theme.soft);
+            let small = "For performance. The 3D switch puts it back.";
+            text(&p, at + vec2(0.0, 26.0), Align2::CENTER_CENTER, small, 14.0, Regular, fade(cx.theme.soft, 0.7));
+        } else if let Some(stage) = &mut self.stage {
             let level = cx.app.levels().map_or(f32::MIN, |l| l.rms[0].max(l.rms[1]));
             stage.hear(level, state.track.filter(|_| spinning), passed);
             stage.set(stage::Look { key: id, spinning, gaps, accent: cx.theme.accent });
@@ -255,6 +265,11 @@ impl Platter {
         let options = Player::ALL.map(|p| p.words().name.to_owned());
         if let Some(i) = select(ui, &cx.theme, Id::unique("player"), spot, "Player", names.name, &options) {
             cx.later(move |app| app.set_player(Player::ALL[i]));
+        }
+        let switch = toggle(ui, &cx.theme, Id::unique("3d"), pos2(spot.right() + 18.0, spot.center().y), "3D", live);
+        let hint = "Draw the player in 3D. Off uses far less GPU and CPU.";
+        if switch.on_hover_text(hint).clicked() {
+            cx.later(move |app| app.set_option("threeD", !live));
         }
         moving | self.words(ui, cx, words)
     }
